@@ -1,15 +1,15 @@
-# kb-olddevs-cli
+# kb-oldd-cli
 
 Команда `kb-cli` отправляет документы, ассеты и историю коммитов из локального Git-репозитория в **Contour** kb-olddevs. Для работы нужны Node.js 22 или новее, Git 2.38 или новее и полный клон репозитория.
 
 ## Установка
 
 ```sh
-npm install --global kb-olddevs-cli
+npm install --global kb-oldd-cli
 kb-cli --help
 ```
 
-Для разового запуска используйте `npx --yes kb-olddevs-cli --help`.
+Для разового запуска используйте `npx --yes kb-oldd-cli --help`.
 
 ## Синхронизация из локального checkout
 
@@ -29,7 +29,7 @@ kb-cli sync --wait
 Передайте `KB_API_URL` и `KB_TOKEN` через переменные CI и укажите локальный ref в полном checkout. Флаг `--wait` дожидается результата индексации.
 
 ```sh
-npx --yes kb-olddevs-cli@0.1.0 sync --project example --repository docs --ref HEAD --wait
+npx --yes kb-oldd-cli@0.1.0 sync --project example --repository docs --ref HEAD --wait
 ```
 
 ## Разработка
