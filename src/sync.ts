@@ -22,28 +22,25 @@ interface SyncRuntime {
   prompts: Prompts
 }
 
-const indexingReasons = new Set([
-  'Local embedding service request failed',
-  'Local embedding service rejected the chunk input',
-  'Local embedding service returned malformed data',
-  'Local embedding service returned an unexpected model',
-  'Embedding service returned an unexpected number of vectors',
-  'Embedding service returned an invalid vector',
-  'Embedding service returned a zero vector',
-])
+// Messages for the `indexing_warning_code` values defined by the push-sync response model
+// (kb-olddevs-app: kb.models.search.chunks.IndexingWarningCode). Raw `indexing_warning` text is never printed.
+const retry = 'Retry the push or run kb sync to index pending chunks.'
+const indexingFailures: Record<string, string> = {
+  embedding_unavailable: 'Local embedding service request failed',
+  embedding_rejected: 'Local embedding service rejected the chunk input',
+  embedding_malformed: 'Local embedding service returned malformed data',
+  embedding_unexpected_model: 'Local embedding service returned an unexpected model',
+  embedding_vector_count: 'Embedding service returned an unexpected number of vectors',
+  embedding_invalid_vector: 'Embedding service returned an invalid vector',
+  embedding_zero_vector: 'Embedding service returned a zero vector',
+  embedding_dimension_mismatch: 'Embedding service returned a vector incompatible with the Contour dimension',
+}
 
-function safeIndexingWarning(warning: unknown, code: unknown) {
+function safeIndexingWarning(code: unknown) {
   if (code === 'indexing_timeout') return 'Search indexing is still in progress. Retry kb-cli sync --wait to check pending chunks.'
-  const fallback = 'The Contour reported an indexing problem. Check the server logs.'
-  if (typeof warning !== 'string') return fallback
-  const retry = 'Retry the push or run kb sync to index pending chunks.'
-  const [message, guidance] = warning.split('. ', 2)
-  const prefix = 'Search indexing failed: '
-  const reason = message.startsWith(prefix) ? message.slice(prefix.length) : undefined
-  const dimension = /^Embedding service returned a vector incompatible with Contour dimension [1-9][0-9]{0,8}$/
-  if (guidance === retry && (message === 'Search indexing failed' ||
-    (reason && (indexingReasons.has(reason) || dimension.test(reason))))) return message + '. ' + retry
-  return fallback
+  if (code === 'indexing_failed') return 'Search indexing failed. ' + retry
+  if (typeof code === 'string' && Object.hasOwn(indexingFailures, code)) return `Search indexing failed: ${indexingFailures[code]}. ${retry}`
+  return 'The Contour reported an indexing problem. Check the server logs.'
 }
 
 export async function sync(options: SyncOptions, io: SyncRuntime) {
@@ -87,6 +84,6 @@ export async function sync(options: SyncOptions, io: SyncRuntime) {
     `Document Assets: ${uploaded} uploaded, ${skipped} skipped`,
     'Indexing: ' + result.indexing,
     ...(result.indexing === 'failed'
-      ? ['Indexing warning: ' + safeIndexingWarning(result.indexing_warning, result.indexing_warning_code)] : []),
+      ? ['Indexing warning: ' + safeIndexingWarning(result.indexing_warning_code)] : []),
   ].join('\n').replaceAll(profile.token, '[redacted]') + '\n')
 }
