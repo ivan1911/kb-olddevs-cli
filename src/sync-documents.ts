@@ -49,7 +49,7 @@ export async function readDocuments(tree: GitTree) {
   const { included, ignored } = selection(manifest_yaml)
   const documents = []
   for (const [path, objectId] of tree.regularFiles) {
-    if (path.endsWith('.md') && included(path) && !ignored(path)) {
+    if (path !== '.kb.yaml' && included(path) && !ignored(path)) {
       const content = text(await tree.readBlob(objectId), 'A selected Document is not UTF-8 text (Git blob ' + objectId + ').')
       documents.push({ path, content })
     }

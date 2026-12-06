@@ -4,6 +4,7 @@ import { init } from './init.js'
 import { sync } from './sync.js'
 import { getActor } from './actor.js'
 import { normalizeApiUrl, resolveProfile, saveProfile } from './config.js'
+import { gitEnvironment } from './git.js'
 import { prompts, type Prompts } from './prompts.js'
 
 interface Runtime {
@@ -84,7 +85,7 @@ export async function runCli(argv: string[], overrides: Partial<Omit<Runtime, 'p
     .option('--profile <name>', 'Contour profile name')
     .option('--json', 'print JSON')
     .action(async options => {
-      const binding = await readBinding(await gitCommonDir(io.cwd))
+      const binding = await readBinding(await gitCommonDir(io.cwd, gitEnvironment(io.env)))
       const profile = await resolveProfile(options, io.env, binding?.profile)
       const identity = await getActor(profile)
       const identityFields = { profile: profile.name, api_url: profile.apiUrl, ...identity }

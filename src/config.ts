@@ -82,9 +82,14 @@ export interface AuthOptions {
 }
 
 export async function resolveProfile(options: AuthOptions, env: NodeJS.ProcessEnv, boundProfile?: string): Promise<Profile & { name: string }> {
+  const cliProfile = options.profile !== undefined
+  if (!cliProfile && options.apiUrl && options.token) {
+    return { name: 'env', apiUrl: normalizeApiUrl(options.apiUrl), token: options.token }
+  }
+
   const requested = options.profile ?? env.KB_PROFILE
-  const explicitUrl = options.apiUrl ?? env.KB_API_URL
-  const explicitToken = options.token ?? env.KB_TOKEN
+  const explicitUrl = options.apiUrl ?? (cliProfile ? undefined : env.KB_API_URL)
+  const explicitToken = options.token ?? (cliProfile ? undefined : env.KB_TOKEN)
   if (!requested && explicitUrl && explicitToken) {
     return { name: 'env', apiUrl: normalizeApiUrl(explicitUrl), token: explicitToken }
   }
@@ -99,7 +104,8 @@ export async function resolveProfile(options: AuthOptions, env: NodeJS.ProcessEn
   if (!url || !token) throw new Error('Set KB_API_URL and KB_TOKEN or run kb-cli login.')
   const apiUrl = normalizeApiUrl(url)
   if (!explicitToken && saved && apiUrl !== normalizeApiUrl(saved.apiUrl)) {
-    throw new Error('Set KB_TOKEN or --token for the selected API URL.')
+    const tokenOption = cliProfile ? '--token' : 'KB_TOKEN or --token'
+    throw new Error('Set ' + tokenOption + ' for the selected API URL.')
   }
   return { name: name ?? 'env', apiUrl, token }
 }

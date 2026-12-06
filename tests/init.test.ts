@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { runCli } from '../src/cli.js'
 
@@ -137,6 +137,47 @@ it('shows the shared binding separately from the active Contour and honours flag
   for (const value of ['team', 'product', 'docs']) expect(text.output).toContain(value)
 })
 
+it('keeps init and whoami in the current checkout without passing credentials or Git overrides to Git', async () => {
+  const foreignCheckout = join(home, 'another checkout')
+  git('init')
+  git('init', foreignCheckout)
+  const foreignBinding = join(foreignCheckout, '.git', 'kb-cli.json')
+  const foreignContents = JSON.stringify({ profile: 'env', project: 'another', repository: 'another' })
+  await writeFile(foreignBinding, foreignContents)
+
+  const bin = join(home, 'bin')
+  const log = join(home, 'git.log')
+  await mkdir(bin)
+  const realGit = execFileSync('/bin/sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim()
+  await writeFile(join(bin, 'git'), `#!/bin/sh
+[ -z "$KB_TOKEN$GIT_DIR$GIT_WORK_TREE$GIT_CONFIG_COUNT$GIT_CONFIG_KEY_0$GIT_CONFIG_VALUE_0" ] || exit 65
+printf 'isolated\\n' >> "$KB_TEST_GIT_LOG"
+exec "$KB_TEST_GIT_REAL" "$@"
+`, { mode: 0o700 })
+  Object.assign(env, {
+    PATH: bin + delimiter + process.env.PATH,
+    KB_TEST_GIT_LOG: log,
+    KB_TEST_GIT_REAL: realGit,
+    GIT_DIR: join(foreignCheckout, '.git'),
+    GIT_WORK_TREE: foreignCheckout,
+    GIT_CONFIG_COUNT: '1',
+    GIT_CONFIG_KEY_0: 'core.bare',
+    GIT_CONFIG_VALUE_0: 'true',
+  })
+
+  const binding = { profile: 'env', project: 'product', repository: 'docs' }
+  const result = await invoke(['init', '--project', binding.project, '--repository', binding.repository])
+  expect(result).toMatchObject({ status: 0, error: '' })
+  expect(JSON.parse(await readFile(join(checkout, '.git', 'kb-cli.json'), 'utf8'))).toEqual(binding)
+  expect(await readFile(foreignBinding, 'utf8')).toBe(foreignContents)
+  expect(await readFile(log, 'utf8')).toBe('isolated\n')
+
+  const identity = await invoke(['whoami', '--json'])
+  expect(identity).toMatchObject({ status: 0, error: '' })
+  expect(JSON.parse(identity.output)).toMatchObject({ binding })
+  expect(await readFile(log, 'utf8')).toBe('isolated\nisolated\n')
+})
+
 it('lets a write Actor choose among profiles and existing push Repositories', async () => {
   git('init')
   for (const name of ['office', 'team']) {
@@ -156,6 +197,30 @@ it('lets a write Actor choose among profiles and existing push Repositories', as
   expect(JSON.parse(await readFile(join(checkout, '.git', 'kb-cli.json'), 'utf8'))).toEqual({
     profile: 'team', project: 'product', repository: 'docs',
   })
+})
+
+it('binds with explicit credentials even when the environment names an unknown profile', async () => {
+  git('init')
+  env.KB_PROFILE = 'unknown'
+  const result = await invoke(['init', '--api-url', env.KB_API_URL!, '--token', env.KB_TOKEN!,
+    '--project', 'product', '--repository', 'docs'])
+
+  expect(result).toMatchObject({ status: 0, error: '' })
+  expect(JSON.parse(await readFile(join(checkout, '.git', 'kb-cli.json'), 'utf8'))).toEqual({
+    profile: 'env', project: 'product', repository: 'docs',
+  })
+})
+
+it('honours the environment URL before an interactive default and requires its token', async () => {
+  git('init')
+  expect((await invoke(['login', '--profile', 'work', '--default'])).status).toBe(0)
+  calls = []
+  env.KB_API_URL += '/other-contour'
+  delete env.KB_TOKEN
+  const result = await invoke(['init', '--project', 'product', '--repository', 'docs'], checkout, { interactive: true })
+
+  expect(result).toMatchObject({ status: 1, error: expect.stringMatching(/Set KB_TOKEN or --token for the selected API URL/) })
+  expect(calls).toEqual([])
 })
 
 it('gives write Actors the administrator command when the required catalog entries are missing', async () => {

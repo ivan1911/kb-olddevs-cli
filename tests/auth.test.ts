@@ -113,6 +113,40 @@ it('authenticates from CI environment variables without creating a config file',
   await expect(stat(configFile)).rejects.toMatchObject({ code: 'ENOENT' })
 })
 
+it.each([
+  { fields: 'URL only', token: undefined },
+  { fields: 'URL and token', token: 'other-credential' },
+])('uses an explicit profile ahead of environment credentials ($fields)', async ({ token }) => {
+  expect(await invoke(['login', '--api-url', url, '--profile', 'work', '--token-stdin'], {
+    readToken: async () => secret,
+  })).toBe(0)
+  output = []
+
+  expect(await invoke(['whoami', '--profile', 'work', '--json'], {
+    env: { ...env, KB_API_URL: url + '/other-contour', KB_TOKEN: token },
+  })).toBe(0)
+  expect(JSON.parse(output.join(''))).toEqual({ profile: 'work', api_url: url, ...actor })
+})
+
+it('uses explicit URL and token flags ahead of an unknown environment profile', async () => {
+  env.KB_PROFILE = 'unknown'
+  expect(await invoke(['whoami', '--api-url', url, '--token', secret, '--json'])).toBe(0)
+  expect(JSON.parse(output.join(''))).toEqual({ profile: 'env', api_url: url, ...actor })
+})
+
+it('requires a new token when an explicit profile URL points to a different Contour', async () => {
+  expect(await invoke(['login', '--api-url', url, '--profile', 'work', '--token-stdin'], {
+    readToken: async () => secret,
+  })).toBe(0)
+  output = []
+
+  expect(await invoke(['whoami', '--profile', 'work', '--api-url', url + '/other-contour'], {
+    env: { ...env, KB_API_URL: url + '/other-contour', KB_TOKEN: 'other-credential' },
+  })).toBe(1)
+  expect(errors.join('')).toMatch(/Set --token for the selected API URL/)
+  expect(output).toEqual([])
+})
+
 it('preserves the working profile after a rejected token, a network failure or missing input', async () => {
   env.KB_TOKEN = secret
   const login = ['login', '--api-url', url, '--profile', 'work']

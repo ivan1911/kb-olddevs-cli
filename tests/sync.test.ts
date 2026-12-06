@@ -167,6 +167,21 @@ it('syncs committed main Documents from a dirty feature worktree and echoes the 
   expect(result.output).not.toContain(token)
 })
 
+it('syncs all Documents matched by the manifest while excluding the manifest itself', async () => {
+  const manifest = 'include: ["*"]\nignore_paths: ["ignored.txt"]\n'
+  await writeFile(join(checkout, '.kb.yaml'), manifest)
+  await writeFile(join(checkout, 'README.MD'), '# Readme\n')
+  await writeFile(join(checkout, 'notes.txt'), 'Included text\n')
+  await writeFile(join(checkout, 'ignored.txt'), 'Ignored text\n')
+  commit('Root')
+
+  expect(await invoke()).toMatchObject({ status: 0, error: '' })
+  expect(posts[0].body).toMatchObject({ manifest_yaml: manifest, documents: [
+    { path: 'README.MD', content: '# Readme\n' },
+    { path: 'notes.txt', content: 'Included text\n' },
+  ] })
+})
+
 it('syncs only new Commits and removes unreachable SHAs when --ref selects a different history', async () => {
   await mkdir(join(checkout, 'docs'))
   await writeFile(join(checkout, 'docs', 'old\tname.md'), 'first line\nsecond line\n')

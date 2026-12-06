@@ -1,6 +1,7 @@
 import { getActor } from './actor.js'
 import { requestJson } from './api.js'
 import { gitCommonDir, readBinding, saveBinding } from './binding.js'
+import { gitEnvironment } from './git.js'
 import type { Prompts } from './prompts.js'
 import { readConfig, resolveProfile, type AuthOptions, type Profile } from './config.js'
 
@@ -30,15 +31,19 @@ interface InitRuntime {
 }
 
 async function initProfile(options: AuthOptions, io: InitRuntime, boundProfile?: string) {
-  let name = options.profile ?? io.env.KB_PROFILE
-  const explicitCredentials = (options.apiUrl ?? io.env.KB_API_URL) && (options.token ?? io.env.KB_TOKEN)
-  if (io.interactive && !name && !explicitCredentials) {
-    const config = await readConfig(io.env)
+  const { env } = io
+  const credentials = (options.apiUrl ?? env.KB_API_URL) && (options.token ?? env.KB_TOKEN)
+  let fallbackProfile = boundProfile
+  if (io.interactive && options.profile === undefined && !env.KB_PROFILE && !credentials) {
+    const config = await readConfig(env)
     const names = Object.keys(config.profiles)
-    if (names.length > 1) name = await io.prompts.select('Contour profile', names, boundProfile ?? config.defaultProfile ?? undefined)
-    else name = boundProfile ?? names[0]
+    if (names.length > 1) {
+      fallbackProfile = await io.prompts.select('Contour profile', names, boundProfile ?? config.defaultProfile ?? undefined)
+    } else {
+      fallbackProfile ??= names[0]
+    }
   }
-  return resolveProfile({ ...options, profile: name }, io.env, boundProfile)
+  return resolveProfile(options, env, fallbackProfile)
 }
 
 interface CatalogChoice {
@@ -80,7 +85,7 @@ async function createEntry(profile: Profile, path: string, data: { slug: string 
 }
 
 export async function init(options: AuthOptions & { project?: string, repository?: string }, io: InitRuntime) {
-  const commonDir = await gitCommonDir(io.cwd)
+  const commonDir = await gitCommonDir(io.cwd, gitEnvironment(io.env))
   if (!commonDir) throw new Error('Run kb-cli init inside a Git checkout.')
   const binding = await readBinding(commonDir)
   const profile = await initProfile(options, io, binding?.profile)
