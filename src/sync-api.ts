@@ -97,17 +97,24 @@ function hashes(value: unknown, pattern: RegExp): value is string[] {
   return Array.isArray(value) && value.every(hash => typeof hash === 'string' && pattern.test(hash))
 }
 
+function isEtag(value: string) {
+  return /^"[^"\x00-\x20\x7f]+"$/.test(value)
+}
+
+function isSyncStateBody(value: unknown): value is Omit<SyncState, 'etag'> & { sync_mode: 'push' } {
+  const body = value as Partial<SyncState> & { sync_mode?: string } | null
+  return body?.sync_mode === 'push' &&
+    typeof body.default_branch === 'string' && body.default_branch !== '' &&
+    hashes(body.indexed_commit_shas, gitSha) && hashes(body.asset_hashes, /^[0-9a-f]{64}$/)
+}
+
 export async function getSyncState(profile: Profile, path: string): Promise<SyncState> {
   const response = await request(profile, path + '/sync-state')
   await checkResponse(response, 'Reading sync state')
-  const data = await readJson(response, 'sync-state') as (Partial<SyncState> & { sync_mode?: string }) | null
+  const data = await readJson(response, 'sync-state') as { sync_mode?: string } | null
   if (data?.sync_mode === 'pull') throw new Error(pullRepository)
   const etag = response.headers.get('etag')
-  if (!data || data.sync_mode !== 'push' || !etag || !/^"[^"\x00-\x20\x7f]+"$/.test(etag) ||
-    typeof data.default_branch !== 'string' || !data.default_branch ||
-    !hashes(data.indexed_commit_shas, gitSha) || !hashes(data.asset_hashes, /^[0-9a-f]{64}$/)) {
-    throw new Error('Invalid sync-state response from the Contour API.')
-  }
+  if (!isSyncStateBody(data) || !etag || !isEtag(etag)) throw new Error('Invalid sync-state response from the Contour API.')
   return { etag, default_branch: data.default_branch, indexed_commit_shas: data.indexed_commit_shas, asset_hashes: data.asset_hashes }
 }
 
@@ -145,6 +152,13 @@ export async function uploadAsset(profile: Profile, path: string, asset: Snapsho
   await response.body?.cancel().catch(() => undefined)
 }
 
+function isPushResult(value: unknown, commitSha: string): value is PushResult {
+  const result = value as PushResult | null
+  return !!result && result.commit_sha === commitSha &&
+    ['queued', 'completed', 'failed'].includes(result.indexing) &&
+    resultCounters.every(name => Number.isSafeInteger(result[name]) && result[name] >= 0)
+}
+
 export async function pushSync(profile: Profile, path: string, etag: string, snapshot: PushSnapshot, wait: boolean): Promise<PushResult> {
   const response = await request(profile, path + '/push-sync' + (wait ? '?wait=true' : ''), {
     method: 'POST',
@@ -153,11 +167,7 @@ export async function pushSync(profile: Profile, path: string, etag: string, sna
     ...(wait && { signal: null }),
   })
   await checkResponse(response, 'Pushing Git snapshot', { snapshot, token: profile.token })
-  const result = await readJson(response, 'push-sync') as PushResult | null
-  if (!result || result.commit_sha !== snapshot.commit_sha ||
-    !['queued', 'completed', 'failed'].includes(result.indexing) ||
-    !resultCounters.every(name => Number.isSafeInteger(result[name]) && result[name] >= 0)) {
-    throw new Error('Invalid push-sync response from the Contour API.')
-  }
+  const result = await readJson(response, 'push-sync')
+  if (!isPushResult(result, snapshot.commit_sha)) throw new Error('Invalid push-sync response from the Contour API.')
   return result
 }
