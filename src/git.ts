@@ -8,7 +8,7 @@ const exec = promisify(execFile)
 export const gitSha = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
 export const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 
-export function gitEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+function gitEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return {
     ...Object.fromEntries(Object.entries(env).filter(([name]) => !name.toUpperCase().startsWith('GIT_') && name !== 'KB_TOKEN')),
     GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: devNull, GIT_ATTR_NOSYSTEM: '1',
@@ -24,9 +24,23 @@ function gitIn(cwd: string, env: NodeJS.ProcessEnv): Git {
     try {
       const { stdout } = await exec('git', args, { cwd, env, encoding: 'buffer', maxBuffer: 64 * 1024 * 1024 })
       return stdout
-    } catch {
-      throw new Error(error)
+    } catch (cause) {
+      throw new Error(error, { cause })
     }
+  }
+}
+
+/** Absolute `--git-common-dir` of the checkout containing `cwd`; undefined without Git or outside a checkout. */
+export async function gitCommonDir(cwd: string, env: NodeJS.ProcessEnv): Promise<string | undefined> {
+  try {
+    const stdout = await gitIn(cwd, gitEnvironment(env))('Cannot inspect the Git checkout.',
+      'rev-parse', '--is-inside-work-tree', '--path-format=absolute', '--git-common-dir')
+    const text = stdout.toString('utf8')
+    if (text.startsWith('true\n')) return text.slice(5).replace(/\n$/, '')
+  } catch (error) {
+    // whoami can run without Git or outside a checkout.
+    const code = (error as { cause?: { code?: number | string } }).cause?.code
+    if (Number(code) !== 128 && code !== 'ENOENT') throw error
   }
 }
 
@@ -77,8 +91,9 @@ async function readTree(git: Git, sha: string): Promise<GitTree> {
 }
 
 export async function withGitSnapshot<T>(
-  cwd: string, env: NodeJS.ProcessEnv, ref: string, use: (snapshot: GitSnapshot) => Promise<T>,
+  cwd: string, rawEnv: NodeJS.ProcessEnv, ref: string, use: (snapshot: GitSnapshot) => Promise<T>,
 ): Promise<T> {
+  const env = gitEnvironment(rawEnv)
   const source = gitIn(cwd, env)
   const version = /^git version (\d+)\.(\d+)/.exec((await source('Cannot find Git on PATH.', '--version')).toString('ascii'))
   const major = Number(version?.[1])

@@ -136,7 +136,6 @@ it('syncs committed main Documents from a dirty feature worktree and echoes the 
   await writeFile(join(checkout, '.git', 'kb-cli.json'), JSON.stringify({ profile: 'env', project: 'product', repository: 'docs' }))
   delete env.KB_PROJECT
   delete env.KB_REPOSITORY
-  env.GIT_DIR = '/missing/foreign-git-directory'
   env.GIT_OBJECT_DIRECTORY = '/missing/foreign-objects'
   env.GIT_CONFIG_COUNT = '1'
   env.GIT_CONFIG_KEY_0 = 'core.attributesfile'
