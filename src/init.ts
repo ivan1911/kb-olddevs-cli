@@ -3,7 +3,7 @@ import { requestJson } from './api.js'
 import { gitCommonDir, readBinding, saveBinding } from './binding.js'
 import { gitEnvironment } from './git.js'
 import type { Prompts } from './prompts.js'
-import { readConfig, resolveProfile, type AuthOptions, type Profile } from './config.js'
+import { resolveProfile, type AuthOptions, type Profile } from './config.js'
 
 interface CatalogEntry {
   slug: string
@@ -28,22 +28,6 @@ interface InitRuntime {
   stdout: (text: string) => void
   interactive: boolean
   prompts: Prompts
-}
-
-async function initProfile(options: AuthOptions, io: InitRuntime, boundProfile?: string) {
-  const { env } = io
-  const credentials = (options.apiUrl ?? env.KB_API_URL) && (options.token ?? env.KB_TOKEN)
-  let fallbackProfile = boundProfile
-  if (io.interactive && options.profile === undefined && !env.KB_PROFILE && !credentials) {
-    const config = await readConfig(env)
-    const names = Object.keys(config.profiles)
-    if (names.length > 1) {
-      fallbackProfile = await io.prompts.select('Contour profile', names, boundProfile ?? config.defaultProfile ?? undefined)
-    } else {
-      fallbackProfile ??= names[0]
-    }
-  }
-  return resolveProfile(options, env, fallbackProfile)
 }
 
 interface CatalogChoice {
@@ -88,7 +72,8 @@ export async function init(options: AuthOptions & { project?: string, repository
   const commonDir = await gitCommonDir(io.cwd, gitEnvironment(io.env))
   if (!commonDir) throw new Error('Run kb-cli init inside a Git checkout.')
   const binding = await readBinding(commonDir)
-  const profile = await initProfile(options, io, binding?.profile)
+  const profile = await resolveProfile(options, io.env, binding?.profile,
+    io.interactive ? (names, initial) => io.prompts.select('Contour profile', names, initial) : undefined)
   const actor = await getActor(profile)
   if (!['write', 'admin'].includes(actor.scope)) throw new Error('Binding requires write scope or admin scope.')
 

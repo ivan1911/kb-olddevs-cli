@@ -199,11 +199,28 @@ it('lets a write Actor choose among profiles and existing push Repositories', as
   })
 })
 
-it('binds with explicit credentials even when the environment names an unknown profile', async () => {
+it.each([
+  { credentials: 'both flags', urlFlag: true, tokenFlag: true, environmentProfile: 'unknown' },
+  { credentials: 'URL flag and environment token', urlFlag: true, tokenFlag: false },
+  { credentials: 'environment URL and token flag', urlFlag: false, tokenFlag: true },
+])('binds with $credentials without prompting for a saved profile', async ({ urlFlag, tokenFlag, environmentProfile }) => {
   git('init')
-  env.KB_PROFILE = 'unknown'
-  const result = await invoke(['init', '--api-url', env.KB_API_URL!, '--token', env.KB_TOKEN!,
-    '--project', 'product', '--repository', 'docs'])
+  for (const profile of ['office', 'team']) {
+    expect((await invoke(['login', '--profile', profile])).status).toBe(0)
+  }
+  const credentials: NodeJS.ProcessEnv = { ...env, KB_PROFILE: environmentProfile }
+  const flags = ['init', '--project', 'product', '--repository', 'docs']
+  if (urlFlag) {
+    flags.push('--api-url', env.KB_API_URL!)
+    delete credentials.KB_API_URL
+  }
+  if (tokenFlag) {
+    flags.push('--token', env.KB_TOKEN!)
+    delete credentials.KB_TOKEN
+  }
+  const result = await invoke(flags, checkout, { env: credentials, interactive: true, prompts: {
+    async select() { throw new Error('Unexpected profile prompt') },
+  } })
 
   expect(result).toMatchObject({ status: 0, error: '' })
   expect(JSON.parse(await readFile(join(checkout, '.git', 'kb-cli.json'), 'utf8'))).toEqual({

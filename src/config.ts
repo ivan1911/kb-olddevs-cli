@@ -81,7 +81,12 @@ export interface AuthOptions {
   profile?: string
 }
 
-export async function resolveProfile(options: AuthOptions, env: NodeJS.ProcessEnv, boundProfile?: string): Promise<Profile & { name: string }> {
+export async function resolveProfile(
+  options: AuthOptions,
+  env: NodeJS.ProcessEnv,
+  boundProfile?: string,
+  chooseProfile?: (names: string[], initial?: string) => Promise<string>,
+): Promise<Profile & { name: string }> {
   const cliProfile = options.profile !== undefined
   if (!cliProfile && options.apiUrl && options.token) {
     return { name: 'env', apiUrl: normalizeApiUrl(options.apiUrl), token: options.token }
@@ -94,11 +99,22 @@ export async function resolveProfile(options: AuthOptions, env: NodeJS.ProcessEn
     return { name: 'env', apiUrl: normalizeApiUrl(explicitUrl), token: explicitToken }
   }
 
-  const config = await readConfig(env)
-  const name = requested ?? boundProfile ?? config.defaultProfile
+  let config = await readConfig(env)
+  let fallbackProfile = boundProfile
+  if (chooseProfile && !cliProfile && !requested) {
+    const names = Object.keys(config.profiles)
+    if (names.length > 1) {
+      fallbackProfile = await chooseProfile(names, boundProfile ?? config.defaultProfile ?? undefined)
+      // Login can update the selected profile while the prompt is open.
+      config = await readConfig(env)
+    } else {
+      fallbackProfile ??= names[0]
+    }
+  }
+  const name = requested ?? fallbackProfile ?? config.defaultProfile
   const saved = name && Object.hasOwn(config.profiles, name) ? config.profiles[name] : undefined
-  if (!requested && boundProfile === 'env' && !saved) throw new Error('Set KB_API_URL and KB_TOKEN for this binding.')
-  if ((requested || boundProfile) && !saved) throw new Error('Unknown Contour profile. Use kb-cli login to save it.')
+  if (!requested && fallbackProfile === 'env' && !saved) throw new Error('Set KB_API_URL and KB_TOKEN for this binding.')
+  if ((requested || fallbackProfile) && !saved) throw new Error('Unknown Contour profile. Use kb-cli login to save it.')
   const url = explicitUrl ?? saved?.apiUrl
   const token = explicitToken ?? saved?.token
   if (!url || !token) throw new Error('Set KB_API_URL and KB_TOKEN or run kb-cli login.')
