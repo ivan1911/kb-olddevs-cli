@@ -1,6 +1,7 @@
 import { Command, CommanderError } from 'commander'
 import { gitCommonDir, readBinding } from './binding.js'
 import { init } from './init.js'
+import { sync } from './sync.js'
 import { getActor } from './actor.js'
 import { normalizeApiUrl, resolveProfile, saveProfile } from './config.js'
 import { prompts, type Prompts } from './prompts.js'
@@ -68,6 +69,15 @@ export async function runCli(argv: string[], overrides: Partial<Omit<Runtime, 'p
     .option('--project <slug>', 'Project slug')
     .option('--repository <slug>', 'push Repository slug')
     .action(async options => init(options, io))
+  program.command('sync').description('Push committed Documents and Git history to a Contour')
+    .option('--profile <name>', 'Contour profile name')
+    .option('--api-url <url>', 'Contour API base URL')
+    .option('--token <token>', 'Actor token (prefer KB_TOKEN in shell scripts)')
+    .option('--project <slug>', 'Project slug')
+    .option('--repository <slug>', 'push Repository slug')
+    .option('--ref <ref>', 'local Git ref to sync')
+    .option('--wait', 'wait for indexing')
+    .action(async options => sync(options, io))
   program.command('whoami').description('Display the active Contour and Actor')
     .option('--api-url <url>', 'Contour API base URL')
     .option('--token <token>', 'Actor token (prefer KB_TOKEN in shell scripts)')

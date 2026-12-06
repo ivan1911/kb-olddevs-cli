@@ -6,11 +6,11 @@ import { promisify } from 'node:util'
 
 const git = promisify(execFile)
 
-export async function gitCommonDir(cwd: string): Promise<string | undefined> {
+export async function gitCommonDir(cwd: string, env?: NodeJS.ProcessEnv): Promise<string | undefined> {
   try {
     const { stdout } = await git('git', [
       'rev-parse', '--is-inside-work-tree', '--path-format=absolute', '--git-common-dir',
-    ], { cwd, encoding: 'utf8' })
+    ], { cwd, env, encoding: 'utf8' })
     if (stdout.startsWith('true\n')) return stdout.slice(5).replace(/\n$/, '')
   } catch (error) {
     // whoami can run without Git or outside a checkout.

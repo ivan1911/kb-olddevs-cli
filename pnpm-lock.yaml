@@ -14,6 +14,9 @@ importers:
       commander:
         specifier: 13.1.0
         version: 13.1.0
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
     devDependencies:
       '@types/node':
         specifier: 22.19.7
@@ -23,7 +26,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 4.0.18
-        version: 4.0.18(@types/node@22.19.7)
+        version: 4.0.18(@types/node@22.19.7)(yaml@2.9.1)
 
 packages:
 
@@ -556,6 +559,11 @@ packages:
     engines: {node: '>=8'}
     hasBin: true
 
+  yaml@2.9.1:
+    resolution: {integrity: sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw==}
+    engines: {node: '>= 14.6'}
+    hasBin: true
+
 snapshots:
 
   '@clack/core@0.5.0':
@@ -751,13 +759,13 @@ snapshots:
       chai: 6.3.0
       tinyrainbow: 3.2.1
 
-  '@vitest/mocker@4.0.18(vite@7.3.8(@types/node@22.19.7))':
+  '@vitest/mocker@4.0.18(vite@7.3.8(@types/node@22.19.7)(yaml@2.9.1))':
     dependencies:
       '@vitest/spy': 4.0.18
       estree-walker: 3.0.3
       magic-string: 0.30.21
     optionalDependencies:
-      vite: 7.3.8(@types/node@22.19.7)
+      vite: 7.3.8(@types/node@22.19.7)(yaml@2.9.1)
 
   '@vitest/pretty-format@4.0.18':
     dependencies:
@@ -908,7 +916,7 @@ snapshots:
 
   undici-types@6.21.0: {}
 
-  vite@7.3.8(@types/node@22.19.7):
+  vite@7.3.8(@types/node@22.19.7)(yaml@2.9.1):
     dependencies:
       esbuild: 0.28.2
       fdir: 6.5.0(picomatch@4.0.7)
@@ -919,11 +927,12 @@ snapshots:
     optionalDependencies:
       '@types/node': 22.19.7
       fsevents: 2.3.3
+      yaml: 2.9.1
 
-  vitest@4.0.18(@types/node@22.19.7):
+  vitest@4.0.18(@types/node@22.19.7)(yaml@2.9.1):
     dependencies:
       '@vitest/expect': 4.0.18
-      '@vitest/mocker': 4.0.18(vite@7.3.8(@types/node@22.19.7))
+      '@vitest/mocker': 4.0.18(vite@7.3.8(@types/node@22.19.7)(yaml@2.9.1))
       '@vitest/pretty-format': 4.0.18
       '@vitest/runner': 4.0.18
       '@vitest/snapshot': 4.0.18
@@ -940,7 +949,7 @@ snapshots:
       tinyexec: 1.5.0
       tinyglobby: 0.2.17
       tinyrainbow: 3.2.1
-      vite: 7.3.8(@types/node@22.19.7)
+      vite: 7.3.8(@types/node@22.19.7)(yaml@2.9.1)
       why-is-node-running: 2.3.0
     optionalDependencies:
       '@types/node': 22.19.7
@@ -961,3 +970,5 @@ snapshots:
     dependencies:
       siginfo: 2.0.0
       stackback: 0.0.2
+
+  yaml@2.9.1: {}
