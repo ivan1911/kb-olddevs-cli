@@ -1,9 +1,12 @@
 import { Command, CommanderError } from 'commander'
+import { gitCommonDir, readBinding } from './binding.js'
+import { init } from './init.js'
 import { getActor } from './actor.js'
 import { normalizeApiUrl, resolveProfile, saveProfile } from './config.js'
 import { prompts, type Prompts } from './prompts.js'
 
 interface Runtime {
+  cwd: string
   prompts: Prompts
   env: NodeJS.ProcessEnv
   interactive: boolean
@@ -12,7 +15,7 @@ interface Runtime {
   stderr: (message: string) => void
 }
 
-const terminal: Runtime = {
+const terminal: Omit<Runtime, 'cwd'> = {
   prompts,
   env: process.env,
   interactive: Boolean(process.stdin.isTTY && process.stdout.isTTY),
@@ -26,8 +29,8 @@ const terminal: Runtime = {
   stderr: message => { process.stderr.write(message) },
 }
 
-export async function runCli(argv: string[], overrides: Partial<Runtime> = {}): Promise<number> {
-  const io = { ...terminal, ...overrides }
+export async function runCli(argv: string[], overrides: Partial<Omit<Runtime, 'prompts'>> & { prompts?: Partial<Prompts> } = {}): Promise<number> {
+  const io = { cwd: process.cwd(), ...terminal, ...overrides, prompts: { ...prompts, ...overrides.prompts } }
   const program = new Command('kb-cli').exitOverride().configureOutput({
     writeOut: io.stdout, writeErr: io.stderr,
     outputError: (_, write) => write('Invalid command or options. Run kb-cli --help.\n'),
@@ -58,18 +61,28 @@ export async function runCli(argv: string[], overrides: Partial<Runtime> = {}): 
       await saveProfile(io.env, name, profile, Boolean(makeDefault))
       io.stdout('Contour profile saved.\n')
     })
+  program.command('init').description('Bind this Git checkout to a push Repository')
+    .option('--profile <name>', 'Contour profile name')
+    .option('--api-url <url>', 'Contour API base URL')
+    .option('--token <token>', 'Actor token (prefer KB_TOKEN in shell scripts)')
+    .option('--project <slug>', 'Project slug')
+    .option('--repository <slug>', 'push Repository slug')
+    .action(async options => init(options, io))
   program.command('whoami').description('Display the active Contour and Actor')
     .option('--api-url <url>', 'Contour API base URL')
     .option('--token <token>', 'Actor token (prefer KB_TOKEN in shell scripts)')
     .option('--profile <name>', 'Contour profile name')
     .option('--json', 'print JSON')
     .action(async options => {
-      const profile = await resolveProfile(options, io.env)
+      const binding = await readBinding(await gitCommonDir(io.cwd))
+      const profile = await resolveProfile(options, io.env, binding?.profile)
       const identity = await getActor(profile)
-      const result = { profile: profile.name, api_url: profile.apiUrl, ...identity }
+      const identityFields = { profile: profile.name, api_url: profile.apiUrl, ...identity }
       const text = options.json
-        ? JSON.stringify(result)
-        : Object.entries(result).map(([key, value]) => key + ': ' + value).join('\n')
+        ? JSON.stringify({ ...identityFields, binding })
+        : Object.entries({ ...identityFields, ...(binding && {
+          'binding.profile': binding.profile, 'binding.project': binding.project, 'binding.repository': binding.repository,
+        }) }).map(([key, value]) => key + ': ' + value).join('\n')
       io.stdout(text.replaceAll(profile.token, '[redacted]') + '\n')
     })
   try {

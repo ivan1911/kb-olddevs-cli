@@ -47,7 +47,7 @@ afterEach(async () => {
 
 function invoke(args: string[], overrides: Partial<NonNullable<Parameters<typeof runCli>[1]>> = {}) {
   return runCli(args, {
-    env, interactive: false, stdout: line => output.push(line), stderr: line => errors.push(line),
+    cwd: home, env, interactive: false, stdout: line => output.push(line), stderr: line => errors.push(line),
     ...overrides,
   })
 }

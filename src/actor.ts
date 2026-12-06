@@ -1,3 +1,4 @@
+import { requestJson } from './api.js'
 import type { Profile } from './config.js'
 
 export interface Actor {
@@ -7,25 +8,11 @@ export interface Actor {
   scope: string
 }
 
-export async function getActor({ apiUrl, token }: Profile): Promise<Actor> {
-  let response: Response
-  try {
-    response = await fetch(apiUrl + '/actor/me', {
-      headers: { Authorization: 'Bearer ' + token },
-      redirect: 'error',
-      signal: AbortSignal.timeout(15_000),
-    })
-  } catch {
-    throw new Error('Cannot reach the Contour API. Check the API URL and network connection.')
-  }
-  if (!response.ok) throw new Error('GET /actor/me failed (HTTP ' + response.status + ').')
-  try {
-    const { id, actor_name, actor_type, scope } = await response.json()
-    if (![id, actor_name, actor_type, scope].every(value => typeof value === 'string' && value.length)) {
-      throw new Error()
-    }
-    return { id, actor_name, actor_type, scope }
-  } catch {
+export async function getActor(profile: Profile): Promise<Actor> {
+  const actor = await requestJson(profile, '/actor/me') as Partial<Actor> | null
+  if (!actor || ![actor.id, actor.actor_name, actor.actor_type, actor.scope].every(value => typeof value === 'string' && value.length)) {
     throw new Error('Invalid response from GET /actor/me.')
   }
+  const { id, actor_name, actor_type, scope } = actor as Actor
+  return { id, actor_name, actor_type, scope }
 }

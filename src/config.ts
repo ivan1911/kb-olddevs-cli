@@ -81,7 +81,7 @@ export interface AuthOptions {
   profile?: string
 }
 
-export async function resolveProfile(options: AuthOptions, env: NodeJS.ProcessEnv): Promise<Profile & { name: string }> {
+export async function resolveProfile(options: AuthOptions, env: NodeJS.ProcessEnv, boundProfile?: string): Promise<Profile & { name: string }> {
   const requested = options.profile ?? env.KB_PROFILE
   const explicitUrl = options.apiUrl ?? env.KB_API_URL
   const explicitToken = options.token ?? env.KB_TOKEN
@@ -90,9 +90,10 @@ export async function resolveProfile(options: AuthOptions, env: NodeJS.ProcessEn
   }
 
   const config = await readConfig(env)
-  const name = requested ?? config.defaultProfile
+  const name = requested ?? boundProfile ?? config.defaultProfile
   const saved = name && Object.hasOwn(config.profiles, name) ? config.profiles[name] : undefined
-  if (requested && !saved) throw new Error('Unknown Contour profile. Use kb-cli login to save it.')
+  if (!requested && boundProfile === 'env' && !saved) throw new Error('Set KB_API_URL and KB_TOKEN for this binding.')
+  if ((requested || boundProfile) && !saved) throw new Error('Unknown Contour profile. Use kb-cli login to save it.')
   const url = explicitUrl ?? saved?.apiUrl
   const token = explicitToken ?? saved?.token
   if (!url || !token) throw new Error('Set KB_API_URL and KB_TOKEN or run kb-cli login.')
