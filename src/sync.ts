@@ -32,7 +32,10 @@ const indexingReasons = new Set([
   'Embedding service returned a zero vector',
 ])
 
-function safeIndexingWarning(warning: string) {
+function safeIndexingWarning(warning: unknown, code: unknown) {
+  if (code === 'indexing_timeout') return 'Search indexing is still in progress. Retry kb-cli sync --wait to check pending chunks.'
+  const fallback = 'The Contour reported an indexing problem. Check the server logs.'
+  if (typeof warning !== 'string') return fallback
   const retry = 'Retry the push or run kb sync to index pending chunks.'
   const [message, guidance] = warning.split('. ', 2)
   const prefix = 'Search indexing failed: '
@@ -40,7 +43,7 @@ function safeIndexingWarning(warning: string) {
   const dimension = /^Embedding service returned a vector incompatible with Contour dimension [1-9][0-9]{0,8}$/
   if (guidance === retry && (message === 'Search indexing failed' ||
     (reason && (indexingReasons.has(reason) || dimension.test(reason))))) return message + '. ' + retry
-  return 'The Contour reported an indexing problem. Check the server logs.'
+  return fallback
 }
 
 export async function sync(options: SyncOptions, io: SyncRuntime) {
@@ -83,6 +86,7 @@ export async function sync(options: SyncOptions, io: SyncRuntime) {
     `Commits: ${result.commits_added} added, ${result.commits_removed} removed`,
     `Document Assets: ${uploaded} uploaded, ${skipped} skipped`,
     'Indexing: ' + result.indexing,
-    ...(result.indexing_warning ? ['Indexing warning: ' + safeIndexingWarning(result.indexing_warning)] : []),
+    ...(result.indexing === 'failed'
+      ? ['Indexing warning: ' + safeIndexingWarning(result.indexing_warning, result.indexing_warning_code)] : []),
   ].join('\n').replaceAll(profile.token, '[redacted]') + '\n')
 }

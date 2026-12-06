@@ -26,6 +26,7 @@ type PushResult = Record<(typeof resultCounters)[number], number> & {
   commit_sha: string
   indexing: 'queued' | 'completed' | 'failed'
   indexing_warning?: string | null
+  indexing_warning_code?: string | null
 }
 
 const pullRepository = 'This Repository uses pull sync. Select a push Repository.'

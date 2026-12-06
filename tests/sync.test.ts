@@ -398,4 +398,11 @@ it('reports a committed snapshot with failed indexing and suppresses raw provide
   const knownWarning = 'Search indexing failed: Local embedding service request failed. Retry the push or run kb sync to index pending chunks.'
   responseBody.indexing_warning = knownWarning
   expect((await invoke(['--wait'])).output).toContain(knownWarning)
+
+  responseBody.indexing_warning = token
+  responseBody.indexing_warning_code = 'indexing_timeout'
+  const timedOut = await invoke(['--wait'])
+  expect(timedOut).toMatchObject({ status: 0, error: '' })
+  expect(timedOut.output).toContain('Search indexing is still in progress. Retry kb-cli sync --wait to check pending chunks.')
+  expect(timedOut.output).not.toContain(token)
 })
