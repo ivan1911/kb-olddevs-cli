@@ -29,7 +29,7 @@ kb-cli sync --wait
 Передайте `KB_API_URL` и `KB_TOKEN` через переменные CI и укажите локальный ref в полном checkout. Флаг `--wait` дожидается результата индексации.
 
 ```sh
-npx --yes kb-oldd-cli@0.1.0 sync --project example --repository docs --ref HEAD --wait
+npx --yes kb-oldd-cli@0.1.1 sync --project example --repository docs --ref HEAD --wait
 ```
 
 ## Разработка
