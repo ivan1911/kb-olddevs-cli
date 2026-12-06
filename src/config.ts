@@ -93,15 +93,25 @@ export interface AuthOptions {
 const ENV_PROFILE = 'env'
 
 /**
- * Sources, from highest to lowest priority:
- * 1. `--api-url` + `--token` (without `--profile`): used as is.
- * 2. Profile name: `--profile`, then `KB_PROFILE`. With `--profile`, the URL and token come only from
- *    flags; otherwise `KB_API_URL` / `KB_TOKEN` fill in what the flags did not.
- *    No profile name and both URL and token set: used as is.
- * 3. Otherwise a saved profile, first match wins: the binding from `kb-cli init`, the profile picked
- *    interactively (only when there is no explicit name and more than one saved profile; a single one
- *    is used directly), the config default.
- * A URL or token given explicitly overrides the saved profile's value.
+ * Resolution order:
+ * 1. `--api-url` + `--token` without `--profile`: used as is, no config is read.
+ * 2. No profile name (`--profile`, then `KB_PROFILE`) and both URL and token known: used as is.
+ *    Without `--profile` the URL and token come from the flags, then `KB_API_URL` / `KB_TOKEN`;
+ *    with `--profile` only the flags count, the environment is ignored.
+ * 3. Otherwise the profile is looked up in the saved config. The name is chosen as follows:
+ *    - `--profile` / `KB_PROFILE` always wins.
+ *    - Without it, when a `chooseProfile` callback is given and more than one profile is saved, the
+ *      interactive choice is used. It overrides `boundProfile`, which is only the prompt's initial
+ *      value (falling back to `config.defaultProfile`).
+ *    - Without it, when a `chooseProfile` callback is given and exactly one profile is saved,
+ *      `boundProfile` is used if set, otherwise that single profile, and in both cases before
+ *      `config.defaultProfile`.
+ *    - Without a callback, `boundProfile`, then `config.defaultProfile`.
+ *    A name that is not saved is an error; a binding to `env` with no saved profile of that name
+ *    requires `KB_API_URL` and `KB_TOKEN`.
+ * A URL or token given explicitly overrides the saved profile's value; a flag or environment URL that
+ * differs from the saved one without an explicit token is rejected, so the saved token never goes to
+ * another server.
  */
 export async function resolveProfile(
   options: AuthOptions,
