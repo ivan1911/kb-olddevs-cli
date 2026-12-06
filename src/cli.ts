@@ -1,0 +1,83 @@
+import { Command, CommanderError } from 'commander'
+import { getActor } from './actor.js'
+import { normalizeApiUrl, resolveProfile, saveProfile } from './config.js'
+import { prompts, type Prompts } from './prompts.js'
+
+interface Runtime {
+  prompts: Prompts
+  env: NodeJS.ProcessEnv
+  interactive: boolean
+  readToken: () => Promise<string>
+  stdout: (message: string) => void
+  stderr: (message: string) => void
+}
+
+const terminal: Runtime = {
+  prompts,
+  env: process.env,
+  interactive: Boolean(process.stdin.isTTY && process.stdout.isTTY),
+  async readToken() {
+    if (process.stdin.isTTY) throw new Error('Pipe a token to --token-stdin.')
+    const chunks: Buffer[] = []
+    for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk))
+    return Buffer.concat(chunks).toString('utf8')
+  },
+  stdout: message => { process.stdout.write(message) },
+  stderr: message => { process.stderr.write(message) },
+}
+
+export async function runCli(argv: string[], overrides: Partial<Runtime> = {}): Promise<number> {
+  const io = { ...terminal, ...overrides }
+  const program = new Command('kb-cli').exitOverride().configureOutput({
+    writeOut: io.stdout, writeErr: io.stderr,
+    outputError: (_, write) => write('Invalid command or options. Run kb-cli --help.\n'),
+  })
+  program.command('login').description('Save a verified Contour profile')
+    .option('--api-url <url>', 'Contour API base URL')
+    .option('--token-stdin', 'read the Actor token from stdin')
+    .option('--profile <name>', 'Contour profile name')
+    .option('--default', 'use this profile by default')
+    .action(async options => {
+      let url = options.apiUrl ?? io.env.KB_API_URL
+      let token = options.tokenStdin ? await io.readToken() : io.env.KB_TOKEN
+      let name = options.profile ?? io.env.KB_PROFILE
+      let makeDefault = options.default
+      if (io.interactive) {
+        url ??= await io.prompts.text('Contour API URL')
+        token ??= await io.prompts.password('Actor token')
+        name ??= await io.prompts.text('Profile name', 'default')
+        makeDefault ??= await io.prompts.confirm('Use as the default profile?')
+      }
+      token = token?.trim()
+      name = name?.trim()
+      if (!url || !token || !name) {
+        throw new Error('Login requires --api-url, --profile and either --token-stdin or KB_TOKEN.')
+      }
+      const profile = { apiUrl: normalizeApiUrl(url), token }
+      await getActor(profile)
+      await saveProfile(io.env, name, profile, Boolean(makeDefault))
+      io.stdout('Contour profile saved.\n')
+    })
+  program.command('whoami').description('Display the active Contour and Actor')
+    .option('--api-url <url>', 'Contour API base URL')
+    .option('--token <token>', 'Actor token (prefer KB_TOKEN in shell scripts)')
+    .option('--profile <name>', 'Contour profile name')
+    .option('--json', 'print JSON')
+    .action(async options => {
+      const profile = await resolveProfile(options, io.env)
+      const identity = await getActor(profile)
+      const result = { profile: profile.name, api_url: profile.apiUrl, ...identity }
+      const text = options.json
+        ? JSON.stringify(result)
+        : Object.entries(result).map(([key, value]) => key + ': ' + value).join('\n')
+      io.stdout(text.replaceAll(profile.token, '[redacted]') + '\n')
+    })
+  try {
+    await program.parseAsync(argv, { from: 'user' })
+    return 0
+  } catch (error) {
+    if (error instanceof CommanderError) return error.exitCode
+    io.stderr((error instanceof Error ? error.message : 'Command failed.') + '\n')
+    return 1
+  }
+}

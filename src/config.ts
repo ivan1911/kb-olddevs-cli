@@ -1,0 +1,104 @@
+import { chmod, mkdir, open, readFile, rename, rm } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+
+export interface Profile {
+  apiUrl: string
+  token: string
+}
+
+interface Config {
+  defaultProfile: string | null
+  profiles: Record<string, Profile>
+}
+
+function directory(env: NodeJS.ProcessEnv) {
+  return join(env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'kb-cli')
+}
+
+export function normalizeApiUrl(input: string) {
+  const url = URL.canParse(input) ? new URL(input) : undefined
+  if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
+    throw new Error('Enter an HTTP(S) API URL without credentials, query parameters or a fragment.')
+  }
+  return url.href.replace(/\/+$/, '')
+}
+
+export async function readConfig(env: NodeJS.ProcessEnv): Promise<Config> {
+  let raw: string
+  try {
+    raw = await readFile(join(directory(env), 'config.json'), 'utf8')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { defaultProfile: null, profiles: {} }
+    throw new Error('Cannot read kb-cli/config.json.')
+  }
+  try {
+    const data = JSON.parse(raw)
+    if (typeof data.profiles !== 'object' || !data.profiles || Array.isArray(data.profiles)
+      || !(data.defaultProfile === null || typeof data.defaultProfile === 'string')
+      || !Object.values(data.profiles).every(value => {
+        const profile = value as Partial<Profile> | null
+        return typeof profile?.apiUrl === 'string' && typeof profile.token === 'string'
+      })) throw new Error()
+    return data
+  } catch {
+    throw new Error('Invalid kb-cli/config.json.')
+  }
+}
+
+export async function saveProfile(env: NodeJS.ProcessEnv, name: string, profile: Profile, makeDefault: boolean) {
+  const dir = directory(env)
+  await mkdir(dir, { recursive: true, mode: 0o700 })
+  await chmod(dir, 0o700)
+  // Exclusive staging serializes read-modify-write across concurrent login processes.
+  const staging = join(dir, 'config.pending')
+  const file = await open(staging, 'wx', 0o600).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'EEXIST') {
+      throw new Error('Config update in progress. Retry login. If the previous login was interrupted, remove kb-cli/config.pending.')
+    }
+    throw error
+  })
+  let published = false
+  try {
+    const config = await readConfig(env)
+    config.profiles = { ...config.profiles, [name]: profile }
+    if (makeDefault) config.defaultProfile = name
+    await file.writeFile(JSON.stringify(config, null, 2) + '\n')
+    await file.close()
+    await rename(staging, join(dir, 'config.json'))
+    published = true
+  } finally {
+    if (!published) {
+      await file.close()
+      await rm(staging, { force: true })
+    }
+  }
+}
+
+export interface AuthOptions {
+  apiUrl?: string
+  token?: string
+  profile?: string
+}
+
+export async function resolveProfile(options: AuthOptions, env: NodeJS.ProcessEnv): Promise<Profile & { name: string }> {
+  const requested = options.profile ?? env.KB_PROFILE
+  const explicitUrl = options.apiUrl ?? env.KB_API_URL
+  const explicitToken = options.token ?? env.KB_TOKEN
+  if (!requested && explicitUrl && explicitToken) {
+    return { name: 'env', apiUrl: normalizeApiUrl(explicitUrl), token: explicitToken }
+  }
+
+  const config = await readConfig(env)
+  const name = requested ?? config.defaultProfile
+  const saved = name && Object.hasOwn(config.profiles, name) ? config.profiles[name] : undefined
+  if (requested && !saved) throw new Error('Unknown Contour profile. Use kb-cli login to save it.')
+  const url = explicitUrl ?? saved?.apiUrl
+  const token = explicitToken ?? saved?.token
+  if (!url || !token) throw new Error('Set KB_API_URL and KB_TOKEN or run kb-cli login.')
+  const apiUrl = normalizeApiUrl(url)
+  if (!explicitToken && saved && apiUrl !== normalizeApiUrl(saved.apiUrl)) {
+    throw new Error('Set KB_TOKEN or --token for the selected API URL.')
+  }
+  return { name: name ?? 'env', apiUrl, token }
+}
