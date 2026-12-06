@@ -88,6 +88,21 @@ export interface AuthOptions {
   profile?: string
 }
 
+// Name of the profile used when credentials come only from --api-url/--token or KB_API_URL/KB_TOKEN
+// and no saved profile is involved (also what `kb-cli init` binds in that case).
+const ENV_PROFILE = 'env'
+
+/**
+ * Sources, from highest to lowest priority:
+ * 1. `--api-url` + `--token` (without `--profile`): used as is.
+ * 2. Profile name: `--profile`, then `KB_PROFILE`. With `--profile`, the URL and token come only from
+ *    flags; otherwise `KB_API_URL` / `KB_TOKEN` fill in what the flags did not.
+ *    No profile name and both URL and token set: used as is.
+ * 3. Otherwise a saved profile, first match wins: the binding from `kb-cli init`, the profile picked
+ *    interactively (only when there is no explicit name and more than one saved profile; a single one
+ *    is used directly), the config default.
+ * A URL or token given explicitly overrides the saved profile's value.
+ */
 export async function resolveProfile(
   options: AuthOptions,
   env: NodeJS.ProcessEnv,
@@ -96,14 +111,14 @@ export async function resolveProfile(
 ): Promise<Profile & { name: string }> {
   const cliProfile = options.profile !== undefined
   if (!cliProfile && options.apiUrl && options.token) {
-    return { name: 'env', apiUrl: normalizeApiUrl(options.apiUrl), token: options.token }
+    return { name: ENV_PROFILE, apiUrl: normalizeApiUrl(options.apiUrl), token: options.token }
   }
 
   const requested = options.profile ?? env.KB_PROFILE
   const explicitUrl = options.apiUrl ?? (cliProfile ? undefined : env.KB_API_URL)
   const explicitToken = options.token ?? (cliProfile ? undefined : env.KB_TOKEN)
   if (!requested && explicitUrl && explicitToken) {
-    return { name: 'env', apiUrl: normalizeApiUrl(explicitUrl), token: explicitToken }
+    return { name: ENV_PROFILE, apiUrl: normalizeApiUrl(explicitUrl), token: explicitToken }
   }
 
   let config = await readConfig(env)
@@ -112,7 +127,7 @@ export async function resolveProfile(
     const names = Object.keys(config.profiles)
     if (names.length > 1) {
       fallbackProfile = await chooseProfile(names, boundProfile ?? config.defaultProfile ?? undefined)
-      // Login can update the selected profile while the prompt is open.
+      // Login can update the selected profile while the prompt is open, so read the config again.
       config = await readConfig(env)
     } else {
       fallbackProfile ??= names[0]
@@ -120,7 +135,8 @@ export async function resolveProfile(
   }
   const name = requested ?? fallbackProfile ?? config.defaultProfile
   const saved = name && Object.hasOwn(config.profiles, name) ? config.profiles[name] : undefined
-  if (!requested && fallbackProfile === 'env' && !saved) throw new Error('Set KB_API_URL and KB_TOKEN for this binding.')
+  // A binding to ENV_PROFILE has no saved profile: its credentials must come from the environment.
+  if (!requested && fallbackProfile === ENV_PROFILE && !saved) throw new Error('Set KB_API_URL and KB_TOKEN for this binding.')
   if ((requested || fallbackProfile) && !saved) throw new Error('Unknown Contour profile. Use kb-cli login to save it.')
   const url = explicitUrl ?? saved?.apiUrl
   const token = explicitToken ?? saved?.token
@@ -130,5 +146,5 @@ export async function resolveProfile(
     const tokenOption = cliProfile ? '--token' : 'KB_TOKEN or --token'
     throw new Error('Set ' + tokenOption + ' for the selected API URL.')
   }
-  return { name: name ?? 'env', apiUrl, token }
+  return { name: name ?? ENV_PROFILE, apiUrl, token }
 }
