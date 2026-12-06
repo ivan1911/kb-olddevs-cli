@@ -1,5 +1,4 @@
 import { devNull } from 'node:os'
-import { posix } from 'node:path'
 import { gitSha, nulRecords, utf8, type GitSnapshot } from './git.js'
 
 interface Counts {
@@ -12,7 +11,6 @@ interface CommitFile extends Counts {
   path: string
   old_path: string | null
   change_type: ChangeType
-  language: string | null
 }
 
 interface Commit {
@@ -25,14 +23,6 @@ interface Commit {
   files: CommitFile[]
   stats: Counts & { files: number }
 }
-
-const languages = new Map(Object.entries({
-  '.c': 'c', '.cpp': 'cpp', '.cs': 'csharp', '.css': 'css', '.go': 'go', '.h': 'c',
-  '.html': 'html', '.java': 'java', '.js': 'javascript', '.jsx': 'javascript', '.json': 'json',
-  '.kt': 'kotlin', '.md': 'markdown', '.py': 'python', '.rb': 'ruby', '.rs': 'rust',
-  '.sh': 'shell', '.sql': 'sql', '.swift': 'swift', '.toml': 'toml', '.ts': 'typescript',
-  '.tsx': 'typescript', '.yml': 'yaml', '.yaml': 'yaml',
-}))
 
 function gitPath(raw: Buffer) {
   if (raw.length === 0) throw new Error('Missing Git diff path.')
@@ -83,8 +73,7 @@ function parseFiles(numstat: Buffer, statuses: Buffer): CommitFile[] {
     const counts = stats.get(key)
     if (!counts) throw new Error('Missing Git diff statistics.')
     stats.delete(key)
-    files.push({ ...counts, path: gitPath(path), old_path: oldPath ? gitPath(oldPath) : null, change_type: change,
-      language: languages.get(posix.extname(path.toString('utf8')).toLowerCase()) ?? null })
+    files.push({ ...counts, path: gitPath(path), old_path: oldPath ? gitPath(oldPath) : null, change_type: change })
   }
   if (stats.size) throw new Error('Unexpected Git diff statistics.')
   return files

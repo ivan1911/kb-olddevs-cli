@@ -33,10 +33,34 @@ const secretRules = new Set([
   'anthropic-api-key', 'openai-api-key', 'jwt', 'bearer-token', 'url-password', 'dsn-password', 'secret-assignment',
 ])
 
-async function checkResponse(response: Response, action: string) {
+interface SyncDiagnostic {
+  code?: unknown
+  rule?: unknown
+  path?: unknown
+  path_sha256?: unknown
+  commit_sha?: unknown
+}
+
+function secretContext(diagnostic: SyncDiagnostic, snapshot: PushSnapshot, token: string) {
+  if (typeof diagnostic.path === 'string') {
+    const path = JSON.stringify(diagnostic.path.replaceAll(token, '[redacted]'))
+    if (snapshot.documents.some(document => document.path === diagnostic.path)) return 'Document ' + path
+    if (snapshot.assets.some(asset => asset.path === diagnostic.path)) return 'Document Asset ' + path
+  }
+  if (typeof diagnostic.path_sha256 === 'string' && /^[a-f0-9]{64}$/.test(diagnostic.path_sha256)) {
+    return 'path with SHA-256 ' + diagnostic.path_sha256
+  }
+  if (snapshot.commits.some(commit => commit.sha === diagnostic.commit_sha)) return 'Commit ' + diagnostic.commit_sha
+  return 'the sync snapshot'
+}
+
+function secretRule(rule: unknown): string {
+  return typeof rule === 'string' && secretRules.has(rule) ? ' (' + rule + ')' : ''
+}
+
+async function checkResponse(response: Response, action: string, push?: { snapshot: PushSnapshot, token: string }) {
   if (response.ok) return
   const status = '(HTTP ' + response.status + ').'
-  // Use the server's diagnostic to choose a message. Its text can include submitted paths or content.
   const body: { detail?: unknown } | null = await response.json().catch(() => null)
   const detail = typeof body?.detail === 'string' ? body.detail : ''
   switch (response.status) {
@@ -46,10 +70,22 @@ async function checkResponse(response: Response, action: string) {
     case 409: throw new Error(/\bpull\b/i.test(detail) ? pullRepository + ' ' + status :
       'Repository state changed during sync ' + status + ' Retry kb-cli sync to read the latest state.')
     case 413: throw new Error('The sync snapshot exceeds the Contour size limit ' + status)
-    case 422:
-      if (/secret detected/i.test(detail)) throw new Error('Secret detected in the sync snapshot ' + status + ' Remove it from the synced Git history and retry.')
-      if (/\.kb\.yaml|manifest/i.test(detail)) throw new Error('Invalid .kb.yaml or Document selection ' + status + ' Check the committed manifest.')
+    case 422: {
+      const diagnostic = typeof body?.detail === 'object' && body.detail !== null ? body.detail as SyncDiagnostic : null
+      if (diagnostic?.code === 'secret_detected' && push) {
+        const context = secretContext(diagnostic, push.snapshot, push.token)
+        throw new Error('Secret detected' + secretRule(diagnostic.rule) + ' in ' + context + ' ' + status +
+          ' Remove it from the synced Git history and retry.')
+      }
+      if (diagnostic?.code === 'invalid_manifest') {
+        throw new Error('Invalid .kb.yaml or Document selection ' + status + ' Check the committed manifest.')
+      }
+      if (diagnostic?.code === 'missing_assets') {
+        throw new Error('Contour is missing Document Assets ' + status + ' Retry kb-cli sync to upload missing assets.')
+      }
       throw new Error('Contour rejected the sync snapshot ' + status + ' Check the committed Documents and Git history.')
+    }
+    case 428: throw new Error('The sync-state ETag is required ' + status + ' Retry kb-cli sync to read the latest state.')
     default: throw new Error(action + ' failed ' + status)
   }
 }
@@ -79,17 +115,16 @@ async function rejectAssetUpload(response: Response, asset: SnapshotAsset, token
     : 'with SHA-256 ' + asset.sha256
   const label = 'Document Asset ' + identifier
   const status = '(HTTP ' + response.status + ').'
-  const body: { detail?: unknown, rule?: unknown } | null = await response.json().catch(() => null)
+  const body: SyncDiagnostic | null = await response.json().catch(() => null)
   if (response.status === 413) throw new Error(label + ' exceeds the Contour size limit ' + status)
-  const detail = typeof body?.detail === 'string' ? body.detail : ''
-  if (/^Secret detected\b/i.test(detail)) {
-    const rule = typeof body?.rule === 'string' && secretRules.has(body.rule) ? ' (' + body.rule + ')' : ''
-    throw new Error('Secret detected' + rule + ' in ' + label + ' ' + status + ' Remove it from the committed asset or its path and retry.')
+  if (body?.code === 'secret_detected') {
+    throw new Error('Secret detected' + secretRule(body.rule) + ' in ' + label + ' ' + status +
+      ' Remove it from the committed asset or its path and retry.')
   }
-  if (detail === 'Document Asset content does not match its declared format') {
+  if (body?.code === 'invalid_asset_format') {
     throw new Error(label + ' content does not match its declared format ' + status)
   }
-  if (detail === 'Document Asset SHA-256 does not match the request body') {
+  if (body?.code === 'asset_digest_mismatch') {
     throw new Error(label + ' SHA-256 does not match the uploaded bytes ' + status)
   }
   throw new Error('Contour rejected ' + label + ' ' + status + ' Check the committed asset path and file format.')
@@ -114,7 +149,7 @@ export async function pushSync(profile: Profile, path: string, etag: string, sna
     body: gzipSync(JSON.stringify(snapshot)),
     ...(wait && { signal: null }),
   })
-  await checkResponse(response, 'Pushing Git snapshot')
+  await checkResponse(response, 'Pushing Git snapshot', { snapshot, token: profile.token })
   const result = await readJson(response, 'push-sync') as PushResult | null
   if (!result || result.commit_sha !== snapshot.commit_sha ||
     !['queued', 'completed', 'failed'].includes(result.indexing) ||

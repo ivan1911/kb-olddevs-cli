@@ -18,7 +18,7 @@ let calls: string[]
 let posts: { encoding?: string, etag?: string, body: unknown }[]
 let uploads: { url: string, headerPath?: string, queryPath: string | null, contentType?: string, body: Buffer }[]
 let storedAssets: string[]
-let assetError: { status: number, detail: string, rule?: string, pathChecked: boolean } | undefined
+let assetError: { status: number, detail: string, code?: string, rule?: string, pathChecked: boolean } | undefined
 let indexed: string[]
 let requestError: { status: number, detail: unknown } | undefined
 let responseBody: Record<string, unknown>
@@ -86,7 +86,7 @@ beforeEach(async () => {
         queryPath: url.searchParams.get('path'), contentType: request.headers['content-type'], body })
       if (assetError) {
         if (assetError.pathChecked) response.setHeader('X-Asset-Path-Checked', 'true')
-        response.writeHead(assetError.status).end(JSON.stringify({ detail: assetError.detail, rule: assetError.rule }))
+        response.writeHead(assetError.status).end(JSON.stringify({ detail: assetError.detail, code: assetError.code, rule: assetError.rule }))
         return
       }
       response.writeHead(201).end()
@@ -157,7 +157,7 @@ it('syncs committed main Documents from a dirty feature worktree and echoes the 
     commits: [{ sha: main, parents: [], author_name: 'Ada', author_email: 'ada@example.org',
       committed_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/), message: 'Root commit\n',
       stats: { files: 8, additions: 9, deletions: 0 }, files: expect.arrayContaining([
-        { path: 'guides/keep.md', old_path: null, change_type: 'A', additions: 1, deletions: 0, language: 'markdown' },
+        { path: 'guides/keep.md', old_path: null, change_type: 'A', additions: 1, deletions: 0 },
       ]) }],
     removed_shas: [],
   } }])
@@ -191,8 +191,8 @@ it('syncs only new Commits and removes unreachable SHAs when --ref selects a dif
     documents: [{ path: 'docs/new\tname.md', content: 'first line\nsecond line\n' }],
     commits: [{ sha: release, parents: [root], message: 'Release\n\nDetails\n',
       stats: { files: 2, additions: 0, deletions: 0 }, files: [
-        { path: 'docs/media.bin', old_path: null, change_type: 'M', additions: 0, deletions: 0, language: null },
-        { path: 'docs/new\tname.md', old_path: 'docs/old\tname.md', change_type: 'R', additions: 0, deletions: 0, language: 'markdown' },
+        { path: 'docs/media.bin', old_path: null, change_type: 'M', additions: 0, deletions: 0 },
+        { path: 'docs/new\tname.md', old_path: 'docs/old\tname.md', change_type: 'R', additions: 0, deletions: 0 },
       ] }],
     removed_shas: [retired],
   } })
@@ -213,7 +213,7 @@ it('uploads referenced assets from the target commit and binds every path on rep
   await mkdir(join(checkout, 'media'))
   await writeFile(join(checkout, 'docs', 'guide.md'), [
     '![Pixel](../media/pixel.png)', '![Copy][duplicate]', '![Pixel again](../media/./pixel.png)',
-    '[Diagram][source]',
+    '[Diagram][source]', '[Root diagram](.././2026:flow.puml/.)',
     '[duplicate]: ../media/copy.png', '[source]: ../media/Схема%20%231.PuML?download#example', '',
     '`![Inline example](../media/inline.png)`', '```md', '![Fenced example](../media/fenced.png)', '```', '',
     '![External](https://elsewhere/media/external.png)', '![Absolute](/media/absolute.png)',
@@ -227,6 +227,7 @@ it('uploads referenced assets from the target commit and binds every path on rep
     await writeFile(join(checkout, 'media', name + '.png'), png)
   }
   await writeFile(join(checkout, 'media', 'Схема #1.PuML'), diagram)
+  await writeFile(join(checkout, '2026:flow.puml'), diagram)
   const sha = commit('Add Document Assets')
   await writeFile(join(checkout, 'media', 'pixel.png'), 'dirty working tree')
   await writeFile(join(checkout, 'media', 'uncommitted.png'), png)
@@ -235,12 +236,12 @@ it('uploads referenced assets from the target commit and binds every path on rep
   const diagramHash = createHash('sha256').update(diagram).digest('hex')
   const assets = [
     { path: 'media/pixel.png', sha256: pngHash }, { path: 'media/copy.png', sha256: pngHash },
-    { path: 'media/Схема #1.PuML', sha256: diagramHash },
+    { path: 'media/Схема #1.PuML', sha256: diagramHash }, { path: '2026:flow.puml', sha256: diagramHash },
   ]
   const first = await invoke()
   expect(first).toMatchObject({ status: 0, error: '' })
   expect(first.output).toContain('Uploading Document Asset')
-  expect(first.output).toContain('Document Assets: 2 uploaded, 1 skipped')
+  expect(first.output).toContain('Document Assets: 2 uploaded, 2 skipped')
   expect(uploads).toEqual([
     { url: destination + '/assets/' + pngHash, headerPath: 'media/pixel.png', queryPath: null,
       contentType: 'application/octet-stream', body: png },
@@ -255,17 +256,17 @@ it('uploads referenced assets from the target commit and binds every path on rep
   indexed = [sha]
   const repeat = await invoke()
   expect(repeat).toMatchObject({ status: 0, error: '' })
-  expect(repeat.output).toContain('Document Assets: 0 uploaded, 3 skipped')
+  expect(repeat.output).toContain('Document Assets: 0 uploaded, 4 skipped')
   expect(calls.map(call => call.split(' ')[0])).toEqual(['GET', 'POST'])
   expect(posts[1].body).toMatchObject({ commit_sha: sha, assets, commits: [] })
 })
 
 it.each([
-  { status: 422, type: 'secret in content', detail: 'Secret detected (bearer-token)', rule: 'bearer-token', pathChecked: true,
+  { status: 422, type: 'secret in content', detail: 'Secret detected (bearer-token)', code: 'secret_detected', rule: 'bearer-token', pathChecked: true,
     reason: /Secret detected \(bearer-token\)/ },
-  { status: 422, type: 'invalid format', detail: 'Document Asset content does not match its declared format', pathChecked: true,
+  { status: 422, type: 'invalid format', detail: 'Discard untrusted diagnostic ' + token, code: 'invalid_asset_format', pathChecked: true,
     reason: /content does not match its declared format/ },
-  { status: 422, type: 'secret in path', detail: 'Secret detected: ' + token, rule: token, pathChecked: false,
+  { status: 422, type: 'secret in path', detail: 'Secret detected: ' + token, code: 'secret_detected', rule: token, pathChecked: false,
     reason: /Secret detected/ },
   { status: 413, type: 'size limit', detail: 'Document Asset exceeds 16 MiB', pathChecked: true, reason: /size limit/ },
   { status: 413, type: 'size limit before path check', detail: 'Server rejected upload: ' + token, pathChecked: false,
@@ -348,8 +349,8 @@ it.each([
   [403, 'forbidden', /write or admin.*HTTP 403/],
   [409, 'Repository uses pull sync', /pull sync.*HTTP 409/],
   [409, 'Repository changed during sync', /state changed.*HTTP 409.*Retry/],
-  [422, 'Invalid .kb.yaml', /Invalid .kb.yaml.*HTTP 422/],
-  [422, 'Secret detected in committed content', /Secret detected.*HTTP 422/],
+  [422, 'unrecognized body', /rejected the sync snapshot.*HTTP 422/],
+  [428, 'missing If-Match', /ETag is required.*HTTP 428.*Retry/],
 ])('reports HTTP %i with a safe diagnostic for %s', async (status, detail, expected) => {
   await writeFile(join(checkout, 'AGENTS.md'), 'root\n')
   commit('Root')
@@ -359,6 +360,28 @@ it.each([
   expect(result).toMatchObject({ status: 1, output: '', error: expect.stringMatching(expected) })
   expect(result.error).not.toContain(token)
   expect(result.error).not.toContain(secretInServerDetail)
+})
+
+it('prints only verified context from a structured push secret rejection', async () => {
+  const path = 'docs/guide.md'
+  await mkdir(join(checkout, 'docs'))
+  await writeFile(join(checkout, path), '# guide')
+  const sha = commit('Root')
+  const fingerprint = createHash('sha256').update(path).digest('hex')
+  for (const [context, expected] of [
+    [{ path }, `"${path}"`],
+    [{ commit_sha: sha }, 'Commit ' + sha],
+    [{ path_sha256: fingerprint }, 'SHA-256 ' + fingerprint],
+    [{ path: token, commit_sha: 'not-a-commit' }, 'sync snapshot'],
+  ] as const) {
+    requestError = { status: 422, detail: { code: 'secret_detected', rule: 'github-token', message: token, ...context } }
+    const result = await invoke()
+    expect(result).toMatchObject({ status: 1, output: '' })
+    expect(result.error).toContain('Secret detected (github-token)')
+    expect(result.error).toContain(expected)
+    expect(result.error).not.toContain(token)
+    expect(result.error).toContain('HTTP 422')
+  }
 })
 
 it('reports a committed snapshot with failed indexing and suppresses raw provider details', async () => {

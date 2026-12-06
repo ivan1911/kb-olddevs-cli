@@ -12,7 +12,7 @@ type Root = ReturnType<typeof fromMarkdown>
 type MarkdownNode = Root | Root['children'][number]
 const markdownOptions = { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] }
 const imageExtensions = new Set(['.gif', '.jpg', '.jpeg', '.png', '.svg', '.webp'])
-const unsafePath = /^\/|^[^/]*:|[\\\p{Cc}]/u
+const unsafePath = /^\/|^[A-Za-z][A-Za-z0-9+.-]*:|[\\\x00-\x1f\x7f]/u
 
 function* nodesOf(node: MarkdownNode): Generator<MarkdownNode> {
   yield node
@@ -41,7 +41,7 @@ function assetPath(document: string, url: string) {
     }
   }
   const path = parts.join('/')
-  if (path.length <= 4096 && !unsafePath.test(path)) return path
+  if (path.length <= 4096) return path
 }
 
 function* referencedAssets(document: Documents[number]) {
