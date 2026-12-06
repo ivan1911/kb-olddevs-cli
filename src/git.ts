@@ -17,7 +17,7 @@ export function gitEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   }
 }
 
-type Git = (error: string, ...args: string[]) => Promise<Buffer>
+type Git = (error: string, ...args: string[]) => Promise<Buffer<ArrayBuffer>>
 
 function gitIn(cwd: string, env: NodeJS.ProcessEnv): Git {
   return async (error, ...args) => {
@@ -41,7 +41,7 @@ export function nulRecords(data: Buffer) {
 
 export interface GitTree {
   regularFiles: ReadonlyMap<string, string>
-  readBlob: (objectId: string) => Promise<Buffer>
+  readBlob: (objectId: string) => Promise<Buffer<ArrayBuffer>>
   hasManifest: boolean
 }
 

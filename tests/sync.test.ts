@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { devNull, tmpdir } from 'node:os'
@@ -15,6 +16,9 @@ let checkout: string
 let env: NodeJS.ProcessEnv
 let calls: string[]
 let posts: { encoding?: string, etag?: string, body: unknown }[]
+let uploads: { url: string, headerPath?: string, queryPath: string | null, contentType?: string, body: Buffer }[]
+let storedAssets: string[]
+let assetError: { status: number, detail: string, rule?: string, pathChecked: boolean } | undefined
 let indexed: string[]
 let requestError: { status: number, detail: unknown } | undefined
 let responseBody: Record<string, unknown>
@@ -50,6 +54,9 @@ beforeEach(async () => {
   git('config', 'core.autocrlf', 'false')
   calls = []
   posts = []
+  uploads = []
+  storedAssets = []
+  assetError = undefined
   indexed = []
   requestError = undefined
   responseBody = { created: 3, updated: 2, closed: 1, proposals_merged: 1, commits_added: 1, commits_removed: 0, indexing: 'completed' }
@@ -65,13 +72,26 @@ beforeEach(async () => {
         return
       }
       response.setHeader('ETag', '"checkpoint-' + indexed.length + '"')
-      response.end(JSON.stringify({ sync_mode: 'push', default_branch: 'main', indexed_commit_shas: indexed, asset_hashes: [] }))
+      response.end(JSON.stringify({ sync_mode: 'push', default_branch: 'main', indexed_commit_shas: indexed, asset_hashes: storedAssets }))
       return
     }
     const chunks: Buffer[] = []
     for await (const chunk of request) chunks.push(chunk)
     const encoding = request.headers['content-encoding']
     const body = Buffer.concat(chunks)
+    if (request.method === 'PUT' && request.url?.startsWith(destination + '/assets/')) {
+      const url = new URL(request.url, 'http://localhost')
+      const header = request.headers['x-asset-path']
+      uploads.push({ url: url.pathname, headerPath: typeof header === 'string' ? header : undefined,
+        queryPath: url.searchParams.get('path'), contentType: request.headers['content-type'], body })
+      if (assetError) {
+        if (assetError.pathChecked) response.setHeader('X-Asset-Path-Checked', 'true')
+        response.writeHead(assetError.status).end(JSON.stringify({ detail: assetError.detail, rule: assetError.rule }))
+        return
+      }
+      response.writeHead(201).end()
+      return
+    }
     const payload = JSON.parse((encoding === 'gzip' ? gunzipSync(body) : body).toString('utf8'))
     posts.push({ encoding, etag: request.headers['if-match'], body: payload })
     if (requestError) {
@@ -184,6 +204,91 @@ it('syncs only new Commits and removes unreachable SHAs when --ref selects a dif
     prompts: { text: async message => message.startsWith('Project ') ? 'product' : 'docs' },
   })).toMatchObject({ status: 0, error: '' })
   expect(posts[1].body).toMatchObject({ commit_sha: release, commits: [], removed_shas: [] })
+})
+
+it('uploads referenced assets from the target commit and binds every path on repeat sync', async () => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX1sAAAAASUVORK5CYII=', 'base64')
+  const diagram = Buffer.from('@startuml\nAlice -> Bob\n@enduml\n')
+  await mkdir(join(checkout, 'docs'))
+  await mkdir(join(checkout, 'media'))
+  await writeFile(join(checkout, 'docs', 'guide.md'), [
+    '![Pixel](../media/pixel.png)', '![Copy][duplicate]', '![Pixel again](../media/./pixel.png)',
+    '[Diagram][source]',
+    '[duplicate]: ../media/copy.png', '[source]: ../media/Схема%20%231.PuML?download#example', '',
+    '`![Inline example](../media/inline.png)`', '```md', '![Fenced example](../media/fenced.png)', '```', '',
+    '![External](https://elsewhere/media/external.png)', '![Absolute](/media/absolute.png)',
+    '![Scheme-relative](//media/absolute.png)', '![Anchor](#media/absolute.png)',
+    '![Escapes the repository](../../media/traversal.png)',
+    '![Encoded absolute](%2Fmedia/absolute.png)', '![Encoded traversal](%2E%2E/%2E%2E/media/traversal.png)',
+    '[Raster hyperlink](../media/hyperlink.png)', '![Only in the working tree](../media/uncommitted.png)',
+    '[unused]: ../media/unused.png', '',
+  ].join('\n\n'))
+  for (const name of ['pixel', 'copy', 'inline', 'fenced', 'external', 'absolute', 'traversal', 'hyperlink', 'unused']) {
+    await writeFile(join(checkout, 'media', name + '.png'), png)
+  }
+  await writeFile(join(checkout, 'media', 'Схема #1.PuML'), diagram)
+  const sha = commit('Add Document Assets')
+  await writeFile(join(checkout, 'media', 'pixel.png'), 'dirty working tree')
+  await writeFile(join(checkout, 'media', 'uncommitted.png'), png)
+
+  const pngHash = createHash('sha256').update(png).digest('hex')
+  const diagramHash = createHash('sha256').update(diagram).digest('hex')
+  const assets = [
+    { path: 'media/pixel.png', sha256: pngHash }, { path: 'media/copy.png', sha256: pngHash },
+    { path: 'media/Схема #1.PuML', sha256: diagramHash },
+  ]
+  const first = await invoke()
+  expect(first).toMatchObject({ status: 0, error: '' })
+  expect(first.output).toContain('Uploading Document Asset')
+  expect(first.output).toContain('Document Assets: 2 uploaded, 1 skipped')
+  expect(uploads).toEqual([
+    { url: destination + '/assets/' + pngHash, headerPath: 'media/pixel.png', queryPath: null,
+      contentType: 'application/octet-stream', body: png },
+    { url: destination + '/assets/' + diagramHash, headerPath: undefined, queryPath: 'media/Схема #1.PuML',
+      contentType: 'application/octet-stream', body: diagram },
+  ])
+  expect(calls.map(call => call.split(' ')[0])).toEqual(['GET', 'PUT', 'PUT', 'POST'])
+  expect(posts[0].body).toMatchObject({ commit_sha: sha, assets })
+
+  calls = []
+  storedAssets = [pngHash, diagramHash]
+  indexed = [sha]
+  const repeat = await invoke()
+  expect(repeat).toMatchObject({ status: 0, error: '' })
+  expect(repeat.output).toContain('Document Assets: 0 uploaded, 3 skipped')
+  expect(calls.map(call => call.split(' ')[0])).toEqual(['GET', 'POST'])
+  expect(posts[1].body).toMatchObject({ commit_sha: sha, assets, commits: [] })
+})
+
+it.each([
+  { status: 422, type: 'secret in content', detail: 'Secret detected (bearer-token)', rule: 'bearer-token', pathChecked: true,
+    reason: /Secret detected \(bearer-token\)/ },
+  { status: 422, type: 'invalid format', detail: 'Document Asset content does not match its declared format', pathChecked: true,
+    reason: /content does not match its declared format/ },
+  { status: 422, type: 'secret in path', detail: 'Secret detected: ' + token, rule: token, pathChecked: false,
+    reason: /Secret detected/ },
+  { status: 413, type: 'size limit', detail: 'Document Asset exceeds 16 MiB', pathChecked: true, reason: /size limit/ },
+  { status: 413, type: 'size limit before path check', detail: 'Server rejected upload: ' + token, pathChecked: false,
+    reason: /size limit/ },
+])('stops before push-sync on a rejected Asset upload (HTTP $status, $type)', async ({ reason, ...rejection }) => {
+  const bodySecret = 'sensitive-private-asset-content'
+  const name = rejection.pathChecked ? 'flow.puml' : 'private-asset-name.puml'
+  const path = 'docs/' + name
+  await mkdir(join(checkout, 'docs'))
+  await writeFile(join(checkout, 'docs', 'guide.md'), '[PlantUML source](' + name + ')\n')
+  await writeFile(join(checkout, path), '@startuml\nAuthorization: Bearer ' + bodySecret + '\n@enduml\n')
+  commit('Add diagram')
+  assetError = rejection
+
+  const result = await invoke()
+  expect(result).toMatchObject({ status: 1, error: expect.stringMatching(reason) })
+  expect(result.error).toContain('HTTP ' + rejection.status)
+  expect(result.error).not.toContain(bodySecret)
+  expect(result.error).not.toContain(token)
+  expect(result.output).not.toContain(path)
+  if (rejection.pathChecked) expect(result.error).toContain(path)
+  else expect(result.error).not.toContain(path)
+  expect(calls.map(call => call.split(' ')[0])).toEqual(['GET', 'PUT'])
 })
 
 it('reads merge stats against the first parent and uses isolated attributes on Git 2.40', async () => {

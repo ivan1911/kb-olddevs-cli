@@ -69,7 +69,7 @@ export async function runCli(argv: string[], overrides: Partial<Omit<Runtime, 'p
     .option('--project <slug>', 'Project slug')
     .option('--repository <slug>', 'push Repository slug')
     .action(async options => init(options, io))
-  program.command('sync').description('Push committed Documents and Git history to a Contour')
+  program.command('sync').description('Push committed Documents, Document Assets and Git history to a Contour')
     .option('--profile <name>', 'Contour profile name')
     .option('--api-url <url>', 'Contour API base URL')
     .option('--token <token>', 'Actor token (prefer KB_TOKEN in shell scripts)')

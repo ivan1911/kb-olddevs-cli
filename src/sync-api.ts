@@ -28,6 +28,10 @@ type PushResult = Record<(typeof resultCounters)[number], number> & {
 }
 
 const pullRepository = 'This Repository uses pull sync. Select a push Repository.'
+const secretRules = new Set([
+  'private-key', 'kb-token', 'aws-access-key', 'github-token', 'gitlab-token', 'slack-token',
+  'anthropic-api-key', 'openai-api-key', 'jwt', 'bearer-token', 'url-password', 'dsn-password', 'secret-assignment',
+])
 
 async function checkResponse(response: Response, action: string) {
   if (response.ok) return
@@ -66,6 +70,41 @@ export async function getSyncState(profile: Profile, path: string): Promise<Sync
     throw new Error('Invalid sync-state response from the Contour API.')
   }
   return { etag, default_branch: data.default_branch, indexed_commit_shas: data.indexed_commit_shas, asset_hashes: data.asset_hashes }
+}
+
+async function rejectAssetUpload(response: Response, asset: SnapshotAsset, token: string): Promise<never> {
+  // The rejection may be for a secret in the path itself.
+  const identifier = response.headers.get('X-Asset-Path-Checked') === 'true'
+    ? JSON.stringify(asset.path.replaceAll(token, '[redacted]'))
+    : 'with SHA-256 ' + asset.sha256
+  const label = 'Document Asset ' + identifier
+  const status = '(HTTP ' + response.status + ').'
+  const body: { detail?: unknown, rule?: unknown } | null = await response.json().catch(() => null)
+  if (response.status === 413) throw new Error(label + ' exceeds the Contour size limit ' + status)
+  const detail = typeof body?.detail === 'string' ? body.detail : ''
+  if (/^Secret detected\b/i.test(detail)) {
+    const rule = typeof body?.rule === 'string' && secretRules.has(body.rule) ? ' (' + body.rule + ')' : ''
+    throw new Error('Secret detected' + rule + ' in ' + label + ' ' + status + ' Remove it from the committed asset or its path and retry.')
+  }
+  if (detail === 'Document Asset content does not match its declared format') {
+    throw new Error(label + ' content does not match its declared format ' + status)
+  }
+  if (detail === 'Document Asset SHA-256 does not match the request body') {
+    throw new Error(label + ' SHA-256 does not match the uploaded bytes ' + status)
+  }
+  throw new Error('Contour rejected ' + label + ' ' + status + ' Check the committed asset path and file format.')
+}
+
+export async function uploadAsset(profile: Profile, path: string, asset: SnapshotAsset, body: Buffer<ArrayBuffer>) {
+  const headers: Record<string, string> = { 'Content-Type': 'application/octet-stream' }
+  let url = path + '/assets/' + asset.sha256
+  // Header values cannot preserve arbitrary Unicode or leading/trailing whitespace.
+  if (/^[!-~](?:[ -~]*[!-~])?$/.test(asset.path)) headers['X-Asset-Path'] = asset.path
+  else url += '?' + new URLSearchParams({ path: asset.path })
+  const response = await request(profile, url, { method: 'PUT', headers, body, signal: AbortSignal.timeout(120_000) })
+  if (response.status === 413 || response.status === 422) await rejectAssetUpload(response, asset, profile.token)
+  await checkResponse(response, 'Uploading Document Asset')
+  await response.body?.cancel().catch(() => undefined)
 }
 
 export async function pushSync(profile: Profile, path: string, etag: string, snapshot: PushSnapshot, wait: boolean): Promise<PushResult> {
