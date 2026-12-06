@@ -281,7 +281,7 @@ it.each([
     reason: /Secret detected \(bearer-token\)/ },
   { status: 422, type: 'invalid format', detail: 'Discard untrusted diagnostic ' + token, code: 'invalid_asset_format', pathChecked: true,
     reason: /content does not match its declared format/ },
-  { status: 422, type: 'secret in path', detail: 'Secret detected: ' + token, code: 'secret_detected', rule: token, pathChecked: false,
+  { status: 422, type: 'secret in path', detail: 'Secret detected: ' + token, code: 'secret_detected', rule: 'Rule ' + token, pathChecked: false,
     reason: /Secret detected/ },
   { status: 413, type: 'size limit', detail: 'Document Asset exceeds 16 MiB', pathChecked: true, reason: /size limit/ },
   { status: 413, type: 'size limit before path check', detail: 'Server rejected upload: ' + token, pathChecked: false,
@@ -410,9 +410,26 @@ it('reports a committed snapshot with failed indexing and suppresses raw provide
   expect(result.output).toMatch(/Indexing: failed\nIndexing warning:/)
   expect(result.output).not.toContain(token)
   expect(result.output).not.toContain(secretInWarning)
-  const knownWarning = 'Search indexing failed: Local embedding service request failed. Retry the push or run kb sync to index pending chunks.'
-  responseBody.indexing_warning = knownWarning
-  expect((await invoke(['--wait'])).output).toContain(knownWarning)
+  const retry = 'Retry the push or run kb sync to index pending chunks.'
+  for (const [code, reason] of [
+    ['embedding_unavailable', 'Local embedding service request failed'],
+    ['embedding_dimension_mismatch', 'Embedding service returned a vector incompatible with the Contour dimension'],
+    ['embedding_zero_vector', 'Embedding service returned a zero vector'],
+  ] as const) {
+    responseBody.indexing_warning = token
+    responseBody.indexing_warning_code = code
+    expect((await invoke(['--wait'])).output).toContain(`Indexing warning: Search indexing failed: ${reason}. ${retry}`)
+  }
+  const generic = 'Indexing warning: The Contour reported an indexing problem. Check the server logs.'
+  for (const code of [undefined, 'brand_new_code']) {
+    responseBody.indexing_warning = 'Search indexing failed: Local embedding service request failed. ' + retry + ' ' + token
+    if (code) responseBody.indexing_warning_code = code
+    else delete responseBody.indexing_warning_code
+    const unknown = await invoke(['--wait'])
+    expect(unknown.output).toContain(generic)
+    expect(unknown.output).not.toContain('Local embedding service')
+    expect(unknown.output).not.toContain(token)
+  }
 
   responseBody.indexing_warning = token
   responseBody.indexing_warning_code = 'indexing_timeout'
