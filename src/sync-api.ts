@@ -52,11 +52,15 @@ function secretContext(diagnostic: SyncDiagnostic, snapshot: PushSnapshot, token
   return 'the sync snapshot'
 }
 
-// Rule names come from kb-olddevs-app kb.infra.secret_scanner; only their shape is checked here.
-const secretRuleName = /^[a-z0-9]+(-[a-z0-9]+)*$/
+// Source of truth: kb-olddevs-app/src/kb/infra/secret_scanner.py. Only these exact names are
+// printed, so a server-supplied string (possibly a token) can never reach the output.
+const secretRules = new Set([
+  'private-key', 'kb-token', 'aws-access-key', 'github-token', 'gitlab-token', 'slack-token',
+  'anthropic-api-key', 'openai-api-key', 'jwt', 'bearer-token', 'url-password', 'dsn-password', 'secret-assignment',
+])
 
 function secretRule(rule: unknown): string {
-  return typeof rule === 'string' && secretRuleName.test(rule) ? ' (' + rule + ')' : ''
+  return typeof rule === 'string' && secretRules.has(rule) ? ' (' + rule + ')' : ''
 }
 
 async function checkResponse(response: Response, action: string, push?: { snapshot: PushSnapshot, token: string }) {

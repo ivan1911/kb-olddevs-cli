@@ -281,7 +281,7 @@ it.each([
     reason: /Secret detected \(bearer-token\)/ },
   { status: 422, type: 'invalid format', detail: 'Discard untrusted diagnostic ' + token, code: 'invalid_asset_format', pathChecked: true,
     reason: /content does not match its declared format/ },
-  { status: 422, type: 'secret in path', detail: 'Secret detected: ' + token, code: 'secret_detected', rule: 'Rule ' + token, pathChecked: false,
+  { status: 422, type: 'secret in path', detail: 'Secret detected: ' + token, code: 'secret_detected', rule: token, pathChecked: false,
     reason: /Secret detected/ },
   { status: 413, type: 'size limit', detail: 'Document Asset exceeds 16 MiB', pathChecked: true, reason: /size limit/ },
   { status: 413, type: 'size limit before path check', detail: 'Server rejected upload: ' + token, pathChecked: false,
