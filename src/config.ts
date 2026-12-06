@@ -24,6 +24,18 @@ export function normalizeApiUrl(input: string) {
   return url.href.replace(/\/+$/, '')
 }
 
+function isProfile(value: unknown): value is Profile {
+  const profile = value as Partial<Profile> | null
+  return typeof profile?.apiUrl === 'string' && typeof profile.token === 'string'
+}
+
+function isConfig(value: unknown): value is Config {
+  const config = value as Partial<Config> | null
+  return typeof config?.profiles === 'object' && !!config.profiles && !Array.isArray(config.profiles) &&
+    (config.defaultProfile === null || typeof config.defaultProfile === 'string') &&
+    Object.values(config.profiles).every(isProfile)
+}
+
 export async function readConfig(env: NodeJS.ProcessEnv): Promise<Config> {
   let raw: string
   try {
@@ -34,12 +46,7 @@ export async function readConfig(env: NodeJS.ProcessEnv): Promise<Config> {
   }
   try {
     const data = JSON.parse(raw)
-    if (typeof data.profiles !== 'object' || !data.profiles || Array.isArray(data.profiles)
-      || !(data.defaultProfile === null || typeof data.defaultProfile === 'string')
-      || !Object.values(data.profiles).every(value => {
-        const profile = value as Partial<Profile> | null
-        return typeof profile?.apiUrl === 'string' && typeof profile.token === 'string'
-      })) throw new Error()
+    if (!isConfig(data)) throw new Error()
     return data
   } catch {
     throw new Error('Invalid kb-cli/config.json.')
