@@ -1,6 +1,6 @@
-import { gitCommonDir, readBinding } from './binding.js'
-import { resolveProfile, type AuthOptions } from './config.js'
-import { gitEnvironment, withGitSnapshot } from './git.js'
+import { isSlug, resolveCheckout } from './checkout.js'
+import type { AuthOptions } from './config.js'
+import { withGitSnapshot } from './git.js'
 import { readCommitDelta } from './git-history.js'
 import type { Prompts } from './prompts.js'
 import { getSyncState, pushSync, uploadAsset } from './sync-api.js'
@@ -44,26 +44,22 @@ function safeIndexingWarning(code: unknown) {
 }
 
 export async function sync(options: SyncOptions, io: SyncRuntime) {
-  const env = gitEnvironment(io.env)
-  const commonDir = await gitCommonDir(io.cwd, env)
-  if (!commonDir) throw new Error('Run kb-cli sync inside a Git checkout.')
-  const binding = await readBinding(commonDir)
-  const profile = await resolveProfile(options, io.env, binding?.profile)
-  let project = options.project ?? io.env.KB_PROJECT ?? binding?.project
-  let repository = options.repository ?? io.env.KB_REPOSITORY ?? binding?.repository
+  const checkout = await resolveCheckout(options, { cwd: io.cwd, env: io.env, command: 'sync' })
+  const { profile } = checkout
+  let project = checkout.project?.slug
+  let repository = checkout.repository?.slug
   if (io.interactive) {
     project ??= (await io.prompts.text('Project slug')).trim()
     repository ??= (await io.prompts.text('push Repository slug')).trim()
   }
-  const slug = /^[a-z0-9][a-z0-9._-]*$/
-  if (!project || !repository || !slug.test(project) || !slug.test(repository)) {
+  if (!isSlug(project) || !isSlug(repository)) {
     throw new Error('Set valid Project and Repository slugs with --project and --repository or KB_PROJECT and KB_REPOSITORY.')
   }
 
   const path = '/projects/' + encodeURIComponent(project) + '/repositories/' + encodeURIComponent(repository)
   const state = await getSyncState(profile, path)
   const ref = options.ref ?? 'refs/heads/' + state.default_branch
-  const { result, uploaded, skipped } = await withGitSnapshot(io.cwd, env, ref, async snapshot => {
+  const { result, uploaded, skipped } = await withGitSnapshot(io.cwd, io.env, ref, async snapshot => {
     const tree = await snapshot.readTree()
     const docs = await readDocuments(tree)
     const history = await readCommitDelta(snapshot, state.indexed_commit_shas)

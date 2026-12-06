@@ -1,23 +1,6 @@
-import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
-
-const git = promisify(execFile)
-
-export async function gitCommonDir(cwd: string, env: NodeJS.ProcessEnv): Promise<string | undefined> {
-  try {
-    const { stdout } = await git('git', [
-      'rev-parse', '--is-inside-work-tree', '--path-format=absolute', '--git-common-dir',
-    ], { cwd, env, encoding: 'utf8' })
-    if (stdout.startsWith('true\n')) return stdout.slice(5).replace(/\n$/, '')
-  } catch (error) {
-    // whoami can run without Git or outside a checkout.
-    const code = (error as { code?: number | string }).code
-    if (Number(code) !== 128 && code !== 'ENOENT') throw new Error('Cannot inspect the Git checkout.')
-  }
-}
 
 export interface Binding {
   profile: string

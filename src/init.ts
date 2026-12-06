@@ -1,17 +1,13 @@
 import { getActor } from './actor.js'
 import { requestJson } from './api.js'
-import { gitCommonDir, readBinding, saveBinding } from './binding.js'
-import { gitEnvironment } from './git.js'
+import { saveBinding } from './binding.js'
+import { isSlug, resolveCheckout, type Source } from './checkout.js'
 import type { Prompts } from './prompts.js'
-import { resolveProfile, type AuthOptions, type Profile } from './config.js'
+import type { AuthOptions, Profile } from './config.js'
 
 interface CatalogEntry {
   slug: string
   sync_mode?: string
-}
-
-function isSlug(value: unknown): value is string {
-  return typeof value === 'string' && /^[a-z0-9][a-z0-9._-]*$/.test(value)
 }
 
 async function listCatalog(profile: Profile, path: string): Promise<CatalogEntry[]> {
@@ -33,14 +29,16 @@ interface InitRuntime {
 interface CatalogChoice {
   label: 'Project' | 'Repository'
   slugs: string[]
-  explicit?: string
-  previous?: string
+  resolved?: { slug: string, source: Source }
   adminCommand: string
   create?: () => Promise<string>
 }
 
 async function choose(choice: CatalogChoice, io: InitRuntime) {
-  const { label, explicit, previous, slugs, create } = choice
+  const { label, resolved, slugs, create } = choice
+  // A value from the binding is only the prompt's initial choice; a flag or environment value is final.
+  const explicit = resolved?.source === 'binding' ? undefined : resolved?.slug
+  const previous = resolved?.source === 'binding' ? resolved.slug : undefined
   const add = label === 'Project' ? 'Create a Project' : 'Register a push Repository'
   if (explicit === undefined && io.interactive && (slugs.length || create)) {
     const selected = await io.prompts.select(label, create ? [...slugs, add] : slugs,
@@ -69,18 +67,16 @@ async function createEntry(profile: Profile, path: string, data: { slug: string 
 }
 
 export async function init(options: AuthOptions & { project?: string, repository?: string }, io: InitRuntime) {
-  const commonDir = await gitCommonDir(io.cwd, gitEnvironment(io.env))
-  if (!commonDir) throw new Error('Run kb-cli init inside a Git checkout.')
-  const binding = await readBinding(commonDir)
-  const profile = await resolveProfile(options, io.env, binding?.profile,
+  const checkout = await resolveCheckout(options, { cwd: io.cwd, env: io.env, command: 'init' },
     io.interactive ? (names, initial) => io.prompts.select('Contour profile', names, initial) : undefined)
+  const { commonDir, profile } = checkout
   const actor = await getActor(profile)
   if (!['write', 'admin'].includes(actor.scope)) throw new Error('Binding requires write scope or admin scope.')
 
   const projects = await listCatalog(profile, '/projects')
   const project = await choose({
     label: 'Project', slugs: projects.map(entry => entry.slug),
-    explicit: options.project ?? io.env.KB_PROJECT, previous: binding?.project,
+    resolved: checkout.project,
     adminCommand: 'kb admin create-project --slug <slug> --key-prefix <PREFIX> --name <name>',
     create: actor.scope === 'admin' ? async () => createEntry(profile, '/projects', {
       slug: (await io.prompts.text('Project slug')).trim(),
@@ -92,7 +88,7 @@ export async function init(options: AuthOptions & { project?: string, repository
   const repositories = await listCatalog(profile, path)
   const repository = await choose({
     label: 'Repository', slugs: repositories.filter(entry => entry.sync_mode === 'push').map(entry => entry.slug),
-    explicit: options.repository ?? io.env.KB_REPOSITORY, previous: binding?.repository,
+    resolved: checkout.repository,
     adminCommand: 'kb admin create-repository ' + project + ' --slug <slug> --sync-mode push',
     create: actor.scope === 'admin' ? async () => createEntry(profile, path, {
       slug: (await io.prompts.text('Repository slug')).trim(),
