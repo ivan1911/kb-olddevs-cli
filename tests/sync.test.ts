@@ -372,7 +372,7 @@ it('prints only verified context from a structured push secret rejection', async
     [{ path }, `"${path}"`],
     [{ commit_sha: sha }, 'Commit ' + sha],
     [{ path_sha256: fingerprint }, 'SHA-256 ' + fingerprint],
-    [{ path: token, commit_sha: 'not-a-commit' }, 'sync snapshot'],
+    [{ path: token, commit_sha: 'not-a-commit', path_sha256: 'a'.repeat(64) }, 'sync snapshot'],
   ] as const) {
     requestError = { status: 422, detail: { code: 'secret_detected', rule: 'github-token', message: token, ...context } }
     const result = await invoke()

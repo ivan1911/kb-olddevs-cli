@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
 import { request, readJson } from './api.js'
 import type { Profile } from './config.js'
@@ -48,7 +49,8 @@ function secretContext(diagnostic: SyncDiagnostic, snapshot: PushSnapshot, token
     if (snapshot.assets.some(asset => asset.path === diagnostic.path)) return 'Document Asset ' + path
   }
   if (typeof diagnostic.path_sha256 === 'string' && /^[a-f0-9]{64}$/.test(diagnostic.path_sha256)) {
-    return 'path with SHA-256 ' + diagnostic.path_sha256
+    const matches = ({ path }: { path: string }) => createHash('sha256').update(path).digest('hex') === diagnostic.path_sha256
+    if (snapshot.documents.some(matches) || snapshot.assets.some(matches)) return 'path with SHA-256 ' + diagnostic.path_sha256
   }
   if (snapshot.commits.some(commit => commit.sha === diagnostic.commit_sha)) return 'Commit ' + diagnostic.commit_sha
   return 'the sync snapshot'
