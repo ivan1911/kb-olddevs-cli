@@ -1,5 +1,42 @@
 # kb-olddevs-cli
 
-Локальный клиентский CLI (`@olddevs/kb-cli`, команда `kb-cli`) для настройки профилей **Contour**, привязки локальных **Repository** и инкрементальной синхронизации **Document**, **Document Asset** и истории коммитов в `kb-olddevs` без Docker.
+Команда `kb-cli` отправляет документы, ассеты и историю коммитов из локального Git-репозитория в **Contour** kb-olddevs. Для работы нужны Node.js 22 или новее, Git 2.38 или новее и полный клон репозитория.
 
-Спецификация и план реализации: [`.scratch/client-push-sync/spec.md`](../.scratch/client-push-sync/spec.md) · [ADR-0014](../docs/adr/0014-client-push-sync-cli-and-persisted-document-assets.md).
+## Установка
+
+```sh
+npm install --global kb-olddevs-cli
+kb-cli --help
+```
+
+Для разового запуска используйте `npx --yes kb-olddevs-cli --help`.
+
+## Синхронизация из локального checkout
+
+Подготовьте URL API **Contour**, токен **Actor** со scope `write` и идентификаторы **Project** и **Repository**. Для **Repository** должен быть настроен режим `push`.
+
+```sh
+kb-cli login --api-url https://kb.example.com --profile work --default
+kb-cli whoami
+kb-cli init --project example --repository docs
+kb-cli sync --wait
+```
+
+`login` запросит токен со скрытым вводом. `init` сохранит привязку в общем Git-каталоге checkout, откуда её увидят связанные worktree. `sync` по умолчанию читает зафиксированное состояние локальной ветки, указанной в **Contour** для этого **Repository**.
+
+## Запуск в CI
+
+Передайте `KB_API_URL` и `KB_TOKEN` через переменные CI и укажите локальный ref в полном checkout. Флаг `--wait` дожидается результата индексации.
+
+```sh
+npx --yes kb-olddevs-cli@0.1.0 sync --project example --repository docs --ref HEAD --wait
+```
+
+## Разработка
+
+```sh
+pnpm install --frozen-lockfile
+pnpm check
+pnpm build
+node bin/kb-cli.js --help
+```
