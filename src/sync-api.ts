@@ -1,17 +1,15 @@
 import { createHash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
 import { request, readJson } from './api.js'
+import type { ApiError, ErrorCode, PushResult as PushResultSchema, SyncState as SyncStateSchema } from './api-schema.gen.js'
 import type { Profile } from './config.js'
 import { gitSha } from './git.js'
 import type { readCommitDelta } from './git-history.js'
 import type { readDocuments } from './sync-documents.js'
 
-export interface SyncState {
-  etag: string
-  default_branch: string
-  indexed_commit_shas: string[]
-  asset_hashes: string[]
-}
+// The response fields this client reads, typed by the Contour schema (src/api-schema.gen.ts).
+// `etag` comes from the response header, not the body.
+export type SyncState = Pick<SyncStateSchema, 'default_branch' | 'indexed_commit_shas' | 'asset_hashes'> & { etag: string }
 
 export interface SnapshotAsset {
   path: string
@@ -22,20 +20,26 @@ type PushSnapshot = { commit_sha: string, assets: SnapshotAsset[] } &
   Awaited<ReturnType<typeof readDocuments>> & Awaited<ReturnType<typeof readCommitDelta>>
 
 const resultCounters = ['created', 'updated', 'closed', 'proposals_merged', 'commits_added', 'commits_removed'] as const
-type PushResult = Record<(typeof resultCounters)[number], number> & {
-  commit_sha: string
-  indexing: 'queued' | 'completed' | 'failed'
-  indexing_warning?: string | null
-  indexing_warning_code?: string | null
-}
+type PushResult = Pick<PushResultSchema,
+  (typeof resultCounters)[number] | 'commit_sha' | 'indexing' | 'indexing_warning' | 'indexing_warning_code'>
 
 const pullRepository = 'This Repository uses pull sync. Select a push Repository.'
-interface SyncDiagnostic {
-  code?: unknown
-  rule?: unknown
-  path?: unknown
-  path_sha256?: unknown
-  commit_sha?: unknown
+// Fields of the schema's `ApiError`, but `unknown`: the body comes from a Contour of any version.
+type SyncDiagnostic = Partial<Record<keyof ApiError, unknown>>
+
+// Compare a refusal code with a code the schema declares, so a typo or a removed code fails to compile.
+function hasCode(diagnostic: SyncDiagnostic, code: ErrorCode) {
+  return diagnostic.code === code
+}
+
+// A refusal carries its `code` and extensions (`rule`, `missing_hashes`, the secret context) either
+// at the top level of the body (`{code, detail, ...}`) or nested in `detail` (`{detail: {code, ...}}`).
+// Older Contours use the nested form for push-sync, newer ones the flat form everywhere.
+function diagnosticOf(body: unknown): SyncDiagnostic | null {
+  const isObject = (value: unknown): value is SyncDiagnostic => typeof value === 'object' && value !== null
+  if (!isObject(body)) return null
+  if (typeof body.code === 'string') return body
+  return isObject(body.detail) && typeof body.detail.code === 'string' ? body.detail : null
 }
 
 function secretContext(diagnostic: SyncDiagnostic, snapshot: PushSnapshot, token: string) {
@@ -76,16 +80,16 @@ async function checkResponse(response: Response, action: string, push?: { snapsh
       'Repository state changed during sync ' + status + ' Retry kb-cli sync to read the latest state.')
     case 413: throw new Error('The sync snapshot exceeds the Contour size limit ' + status)
     case 422: {
-      const diagnostic = typeof body?.detail === 'object' && body.detail !== null ? body.detail as SyncDiagnostic : null
-      if (diagnostic?.code === 'secret_detected' && push) {
+      const diagnostic = diagnosticOf(body) ?? {}
+      if (hasCode(diagnostic, 'secret_detected') && push) {
         const context = secretContext(diagnostic, push.snapshot, push.token)
         throw new Error('Secret detected' + secretRule(diagnostic.rule) + ' in ' + context + ' ' + status +
           ' Remove it from the synced Git history and retry.')
       }
-      if (diagnostic?.code === 'invalid_manifest') {
+      if (hasCode(diagnostic, 'invalid_manifest')) {
         throw new Error('Invalid .kb.yaml or Document selection ' + status + ' Check the committed manifest.')
       }
-      if (diagnostic?.code === 'missing_assets') {
+      if (hasCode(diagnostic, 'missing_assets')) {
         throw new Error('Contour is missing Document Assets ' + status + ' Retry kb-cli sync to upload missing assets.')
       }
       throw new Error('Contour rejected the sync snapshot ' + status + ' Check the committed Documents and Git history.')
@@ -127,16 +131,16 @@ async function rejectAssetUpload(response: Response, asset: SnapshotAsset, token
     : 'with SHA-256 ' + asset.sha256
   const label = 'Document Asset ' + identifier
   const status = '(HTTP ' + response.status + ').'
-  const body: SyncDiagnostic | null = await response.json().catch(() => null)
+  const body = diagnosticOf(await response.json().catch(() => null)) ?? {}
   if (response.status === 413) throw new Error(label + ' exceeds the Contour size limit ' + status)
-  if (body?.code === 'secret_detected') {
+  if (hasCode(body, 'secret_detected')) {
     throw new Error('Secret detected' + secretRule(body.rule) + ' in ' + label + ' ' + status +
       ' Remove it from the committed asset or its path and retry.')
   }
-  if (body?.code === 'invalid_asset_format') {
+  if (hasCode(body, 'invalid_asset_format')) {
     throw new Error(label + ' content does not match its declared format ' + status)
   }
-  if (body?.code === 'asset_digest_mismatch') {
+  if (hasCode(body, 'asset_digest_mismatch')) {
     throw new Error(label + ' SHA-256 does not match the uploaded bytes ' + status)
   }
   throw new Error('Contour rejected ' + label + ' ' + status + ' Check the committed asset path and file format.')

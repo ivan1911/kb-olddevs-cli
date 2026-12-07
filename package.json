@@ -1,6 +1,6 @@
 {
   "name": "kb-olddevs-cli",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Local client for a kb-olddevs Contour",
   "type": "module",
   "bin": { "kb-cli": "./bin/kb-cli.js" },
@@ -18,7 +18,9 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "check": "tsc --noEmit && vitest run",
-    "prepack": "pnpm build"
+    "prepack": "pnpm build",
+    "contract": "openapi-typescript ../kb-olddevs-app/openapi.json --output src/api-schema.gen.ts --root-types --root-types-no-schema-prefix",
+    "contract:check": "openapi-typescript ../kb-olddevs-app/openapi.json --output src/api-schema.gen.ts --root-types --root-types-no-schema-prefix --check"
   },
   "dependencies": {
     "@clack/prompts": "0.11.0",
@@ -30,6 +32,7 @@
   },
   "devDependencies": {
     "@types/node": "22.19.7",
+    "openapi-typescript": "7.13.0",
     "typescript": "5.9.3",
     "vitest": "4.0.18"
   }

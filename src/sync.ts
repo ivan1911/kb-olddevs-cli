@@ -1,4 +1,5 @@
 import { isSlug, resolveCheckout } from './checkout.js'
+import type { IndexingWarningCode } from './api-schema.gen.js'
 import type { AuthOptions } from './config.js'
 import { withGitSnapshot } from './git.js'
 import { readCommitDelta } from './git-history.js'
@@ -25,7 +26,7 @@ interface SyncRuntime {
 // Messages for the `indexing_warning_code` values defined by the push-sync response model
 // (kb-olddevs-app: kb.models.search.chunks.IndexingWarningCode). Raw `indexing_warning` text is never printed.
 const retry = 'Retry the push or run kb sync to index pending chunks.'
-const indexingFailures: Record<string, string> = {
+const indexingFailures: Partial<Record<IndexingWarningCode, string>> = {
   embedding_unavailable: 'Local embedding service request failed',
   embedding_rejected: 'Local embedding service rejected the chunk input',
   embedding_malformed: 'Local embedding service returned malformed data',
@@ -39,7 +40,7 @@ const indexingFailures: Record<string, string> = {
 function safeIndexingWarning(code: unknown) {
   if (code === 'indexing_timeout') return 'Search indexing is still in progress. Retry kb-cli sync --wait to check pending chunks.'
   if (code === 'indexing_failed') return 'Search indexing failed. ' + retry
-  if (typeof code === 'string' && Object.hasOwn(indexingFailures, code)) return `Search indexing failed: ${indexingFailures[code]}. ${retry}`
+  if (typeof code === 'string' && Object.hasOwn(indexingFailures, code)) return `Search indexing failed: ${indexingFailures[code as IndexingWarningCode]}. ${retry}`
   return 'The Contour reported an indexing problem. Check the server logs.'
 }
 

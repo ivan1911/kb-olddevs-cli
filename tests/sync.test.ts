@@ -18,9 +18,9 @@ let calls: string[]
 let posts: { encoding?: string, etag?: string, body: unknown }[]
 let uploads: { url: string, headerPath?: string, queryPath: string | null, contentType?: string, body: Buffer }[]
 let storedAssets: string[]
-let assetError: { status: number, detail: string, code?: string, rule?: string, pathChecked: boolean } | undefined
+let assetError: { status: number, detail: string, code?: string, rule?: string, nested?: boolean, pathChecked: boolean } | undefined
 let indexed: string[]
-let requestError: { status: number, detail: unknown } | undefined
+let requestError: { status: number, detail?: unknown, body?: unknown } | undefined
 let responseBody: Record<string, unknown>
 let stopServer: () => Promise<void>
 
@@ -86,7 +86,8 @@ beforeEach(async () => {
         queryPath: url.searchParams.get('path'), contentType: request.headers['content-type'], body })
       if (assetError) {
         if (assetError.pathChecked) response.setHeader('X-Asset-Path-Checked', 'true')
-        response.writeHead(assetError.status).end(JSON.stringify({ detail: assetError.detail, code: assetError.code, rule: assetError.rule }))
+        const { status, detail, code, rule, nested } = assetError
+        response.writeHead(status).end(JSON.stringify(nested ? { detail: { code, rule, message: detail } } : { detail, code, rule }))
         return
       }
       response.writeHead(201).end()
@@ -95,7 +96,7 @@ beforeEach(async () => {
     const payload = JSON.parse((encoding === 'gzip' ? gunzipSync(body) : body).toString('utf8'))
     posts.push({ encoding, etag: request.headers['if-match'], body: payload })
     if (requestError) {
-      response.writeHead(requestError.status).end(JSON.stringify({ detail: requestError.detail }))
+      response.writeHead(requestError.status).end(JSON.stringify(requestError.body ?? { detail: requestError.detail }))
       return
     }
     response.end(JSON.stringify({ ...responseBody, commit_sha: payload.commit_sha }))
@@ -280,6 +281,8 @@ it.each([
     reason: /Secret detected \(bearer-token\)/ },
   { status: 422, type: 'invalid format', detail: 'Discard untrusted diagnostic ' + token, code: 'invalid_asset_format', pathChecked: true,
     reason: /content does not match its declared format/ },
+  { status: 422, type: 'invalid format in the nested form', detail: 'Discard untrusted diagnostic ' + token, code: 'invalid_asset_format',
+    nested: true, pathChecked: true, reason: /content does not match its declared format/ },
   { status: 422, type: 'secret in path', detail: 'Secret detected: ' + token, code: 'secret_detected', rule: token, pathChecked: false,
     reason: /Secret detected/ },
   { status: 413, type: 'size limit', detail: 'Document Asset exceeds 16 MiB', pathChecked: true, reason: /size limit/ },
@@ -376,7 +379,7 @@ it.each([
   expect(result.error).not.toContain(secretInServerDetail)
 })
 
-it('prints only verified context from a structured push secret rejection', async () => {
+it('prints only verified context from a structured push secret rejection in both body forms', async () => {
   const path = 'docs/guide.md'
   await mkdir(join(checkout, 'docs'))
   await writeFile(join(checkout, path), '# guide')
@@ -388,13 +391,18 @@ it('prints only verified context from a structured push secret rejection', async
     [{ path_sha256: fingerprint }, 'SHA-256 ' + fingerprint],
     [{ path: token, commit_sha: 'not-a-commit', path_sha256: 'a'.repeat(64) }, 'sync snapshot'],
   ] as const) {
-    requestError = { status: 422, detail: { code: 'secret_detected', rule: 'github-token', message: token, ...context } }
-    const result = await invoke()
-    expect(result).toMatchObject({ status: 1, output: '' })
-    expect(result.error).toContain('Secret detected (github-token)')
-    expect(result.error).toContain(expected)
-    expect(result.error).not.toContain(token)
-    expect(result.error).toContain('HTTP 422')
+    for (const body of [
+      { detail: { code: 'secret_detected', rule: 'github-token', message: token, ...context } },
+      { code: 'secret_detected', rule: 'github-token', detail: token, ...context },
+    ]) {
+      requestError = { status: 422, body }
+      const result = await invoke()
+      expect(result).toMatchObject({ status: 1, output: '' })
+      expect(result.error).toContain('Secret detected (github-token)')
+      expect(result.error).toContain(expected)
+      expect(result.error).not.toContain(token)
+      expect(result.error).toContain('HTTP 422')
+    }
   }
 })
 

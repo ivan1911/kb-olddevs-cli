@@ -29,8 +29,12 @@ kb-cli sync --wait
 Передайте `KB_API_URL` и `KB_TOKEN` через переменные CI и укажите локальный ref в полном checkout. Флаг `--wait` дожидается результата индексации.
 
 ```sh
-npx --yes kb-olddevs-cli@0.1.0 sync --project example --repository docs --ref HEAD --wait
+npx --yes kb-olddevs-cli@0.2.0 sync --project example --repository docs --ref HEAD --wait
 ```
+
+## Совместимость с Contour
+
+Начиная с версии 0.2.0 `kb-cli` распознаёт код отказа в обеих формах тела ответа: прежней вложенной `{detail: {code, …}}` и новой плоской `{code, detail, …}`. Версии ниже 0.2.0 на Contour, перешедшем на плоскую форму, вместо точного сообщения (секрет, неверный манифест, нехватка ассетов) показывают общее: «Contour rejected the sync snapshot». Обновите CLI до 0.2.0 или новее.
 
 ## Разработка
 
