@@ -32,10 +32,21 @@ type PushResult = Record<(typeof resultCounters)[number], number> & {
 const pullRepository = 'This Repository uses pull sync. Select a push Repository.'
 interface SyncDiagnostic {
   code?: unknown
+  detail?: unknown
   rule?: unknown
   path?: unknown
   path_sha256?: unknown
   commit_sha?: unknown
+}
+
+// A refusal carries its `code` and extensions (`rule`, `missing_hashes`, the secret context) either
+// at the top level of the body (`{code, detail, ...}`) or nested in `detail` (`{detail: {code, ...}}`).
+// Older Contours use the nested form for push-sync, newer ones the flat form everywhere.
+function diagnosticOf(body: unknown): SyncDiagnostic | null {
+  const isObject = (value: unknown): value is SyncDiagnostic => typeof value === 'object' && value !== null
+  if (!isObject(body)) return null
+  if (typeof body.code === 'string') return body
+  return isObject(body.detail) && typeof body.detail.code === 'string' ? body.detail : null
 }
 
 function secretContext(diagnostic: SyncDiagnostic, snapshot: PushSnapshot, token: string) {
@@ -76,7 +87,7 @@ async function checkResponse(response: Response, action: string, push?: { snapsh
       'Repository state changed during sync ' + status + ' Retry kb-cli sync to read the latest state.')
     case 413: throw new Error('The sync snapshot exceeds the Contour size limit ' + status)
     case 422: {
-      const diagnostic = typeof body?.detail === 'object' && body.detail !== null ? body.detail as SyncDiagnostic : null
+      const diagnostic = diagnosticOf(body)
       if (diagnostic?.code === 'secret_detected' && push) {
         const context = secretContext(diagnostic, push.snapshot, push.token)
         throw new Error('Secret detected' + secretRule(diagnostic.rule) + ' in ' + context + ' ' + status +
@@ -127,7 +138,7 @@ async function rejectAssetUpload(response: Response, asset: SnapshotAsset, token
     : 'with SHA-256 ' + asset.sha256
   const label = 'Document Asset ' + identifier
   const status = '(HTTP ' + response.status + ').'
-  const body: SyncDiagnostic | null = await response.json().catch(() => null)
+  const body = diagnosticOf(await response.json().catch(() => null))
   if (response.status === 413) throw new Error(label + ' exceeds the Contour size limit ' + status)
   if (body?.code === 'secret_detected') {
     throw new Error('Secret detected' + secretRule(body.rule) + ' in ' + label + ' ' + status +
