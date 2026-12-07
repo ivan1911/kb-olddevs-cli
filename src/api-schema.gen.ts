@@ -55,7 +55,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/commits/{sha}": {
+    "/commits/{reference}": {
         parameters: {
             query?: never;
             header?: never;
@@ -63,7 +63,7 @@ export interface paths {
             cookie?: never;
         };
         /** Get Commit */
-        get: operations["get_commit_commits__sha__get"];
+        get: operations["get_commit_commits__reference__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -477,8 +477,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Work Item */
-        get: operations["get_work_item_work_items__key__get"];
+        get?: never;
         put?: never;
         post?: never;
         delete?: never;
@@ -567,6 +566,23 @@ export interface paths {
         put?: never;
         /** Transition Work Item */
         post: operations["transition_work_item_work_items__key__transition_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-items/{reference}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Work Item */
+        get: operations["get_work_item_work_items__reference__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1484,6 +1500,19 @@ export interface components {
             /** @default pull */
             sync_mode: components["schemas"]["SyncMode"];
         };
+        /**
+         * ResolvedAssetLink
+         * @description A Document Asset: `path` is relative to the root of the Repository.
+         */
+        ResolvedAssetLink: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "asset";
+            /** Path */
+            path: string;
+        };
         /** ResolvedDirectoryLink */
         ResolvedDirectoryLink: {
             /** Archived Only */
@@ -1515,7 +1544,7 @@ export interface components {
             /** Valid To */
             valid_to: string | null;
         };
-        ResolvedLink: components["schemas"]["ResolvedDocumentLink"] | components["schemas"]["ResolvedDirectoryLink"];
+        ResolvedLink: components["schemas"]["ResolvedDocumentLink"] | components["schemas"]["ResolvedDirectoryLink"] | components["schemas"]["ResolvedAssetLink"];
         /** SearchHit */
         SearchHit: {
             /** Key */
@@ -1875,6 +1904,7 @@ export type PushResult = components['schemas']['PushResult'];
 export type Repository = components['schemas']['Repository'];
 export type RepositoryChanges = components['schemas']['RepositoryChanges'];
 export type RepositoryConfig = components['schemas']['RepositoryConfig'];
+export type ResolvedAssetLink = components['schemas']['ResolvedAssetLink'];
 export type ResolvedDirectoryLink = components['schemas']['ResolvedDirectoryLink'];
 export type ResolvedDocumentLink = components['schemas']['ResolvedDocumentLink'];
 export type ResolvedLink = components['schemas']['ResolvedLink'];
@@ -2025,14 +2055,12 @@ export interface operations {
             };
         };
     };
-    get_commit_commits__sha__get: {
+    get_commit_commits__reference__get: {
         parameters: {
-            query?: {
-                resolve_prefix?: boolean;
-            };
+            query?: never;
             header?: never;
             path: {
-                sha: string;
+                reference: string;
             };
             cookie?: never;
         };
@@ -3391,46 +3419,6 @@ export interface operations {
             };
         };
     };
-    get_work_item_work_items__key__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                key: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkItemDetail"];
-                };
-            };
-            /** @description Request failed */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Server failed or is unavailable */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
     update_work_item_work_items__key__patch: {
         parameters: {
             query?: never;
@@ -3673,6 +3661,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkItem"];
+                };
+            };
+            /** @description Request failed */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Server failed or is unavailable */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    get_work_item_work_items__reference__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reference: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkItemDetail"];
                 };
             };
             /** @description Request failed */
