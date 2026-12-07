@@ -1080,7 +1080,7 @@ export interface components {
          * ErrorCode
          * @enum {string}
          */
-        ErrorCode: "actor_admin_invalid" | "asset_digest_mismatch" | "asset_too_large" | "bad_request" | "catalog_conflict" | "catalog_invalid" | "catalog_not_found" | "commit_not_found" | "commit_prefix_ambiguous" | "commit_request_invalid" | "database_unavailable" | "document_asset_not_found" | "document_not_found" | "document_proposal_conflict" | "document_proposal_invalid" | "document_proposal_not_found" | "embedding_failed" | "embedding_unavailable" | "insufficient_scope" | "invalid_asset_format" | "invalid_configuration" | "invalid_manifest" | "invalid_request" | "memory_conflict" | "memory_invalid" | "memory_not_found" | "method_not_allowed" | "missing_assets" | "push_body_malformed" | "push_body_too_large" | "push_encoding_unsupported" | "push_snapshot_invalid" | "route_not_found" | "secret_detected" | "stream_capacity_exhausted" | "sync_failed" | "sync_precondition_required" | "tracker_binding_conflict" | "unauthenticated" | "work_item_conflict" | "work_item_invalid" | "work_item_not_found";
+        ErrorCode: "actor_admin_invalid" | "asset_digest_mismatch" | "asset_too_large" | "bad_request" | "catalog_conflict" | "catalog_invalid" | "catalog_not_found" | "commit_not_found" | "commit_prefix_ambiguous" | "commit_request_invalid" | "contour_mismatch" | "database_unavailable" | "document_asset_not_found" | "document_not_found" | "document_proposal_conflict" | "document_proposal_invalid" | "document_proposal_not_found" | "embedding_failed" | "embedding_unavailable" | "insufficient_scope" | "invalid_asset_format" | "invalid_configuration" | "invalid_manifest" | "invalid_request" | "memory_conflict" | "memory_invalid" | "memory_not_found" | "method_not_allowed" | "missing_assets" | "push_body_malformed" | "push_body_too_large" | "push_encoding_unsupported" | "route_not_found" | "secret_detected" | "stream_capacity_exhausted" | "sync_failed" | "sync_precondition_required" | "tracker_binding_conflict" | "unauthenticated" | "work_item_conflict" | "work_item_invalid" | "work_item_not_found";
         /**
          * ExternalSource
          * @enum {string}
@@ -2347,13 +2347,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Health"];
                 };
-            };
-            /** @description Database unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
             /** @description Request failed */
             "4XX": {
