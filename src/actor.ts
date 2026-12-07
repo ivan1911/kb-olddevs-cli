@@ -1,12 +1,8 @@
 import { requestJson } from './api.js'
+import type { ActorIdentity } from './api-schema.gen.js'
 import type { Profile } from './config.js'
 
-export interface Actor {
-  id: string
-  actor_name: string
-  actor_type: string
-  scope: string
-}
+export type Actor = Pick<ActorIdentity, 'id' | 'actor_name' | 'actor_type' | 'scope'>
 
 export async function getActor(profile: Profile): Promise<Actor> {
   const actor = await requestJson(profile, '/actor/me') as Partial<Actor> | null
