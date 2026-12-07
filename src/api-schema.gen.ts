@@ -1008,6 +1008,18 @@ export interface components {
              */
             updated_by_actor_id: string;
         };
+        /**
+         * DocumentProposalCounts
+         * @description How many Document Proposals sit in each status; one field per `DocumentProposalStatus`.
+         */
+        DocumentProposalCounts: {
+            /** Merged To Git */
+            merged_to_git: number;
+            /** Proposed */
+            proposed: number;
+            /** Rejected */
+            rejected: number;
+        };
         /** DocumentProposalCreate */
         DocumentProposalCreate: {
             /** Body */
@@ -1027,10 +1039,7 @@ export interface components {
          * @description The review queue: the selected proposals and, for the same Project and search, how many sit in each status.
          */
         DocumentProposalQueue: {
-            /** Counts */
-            counts: {
-                [key: string]: number;
-            };
+            counts: components["schemas"]["DocumentProposalCounts"];
             /** Items */
             items: components["schemas"]["DocumentProposal"][];
         };
@@ -1887,6 +1896,7 @@ export type DocumentDetail = components['schemas']['DocumentDetail'];
 export type DocumentKind = components['schemas']['DocumentKind'];
 export type DocumentMetadata = components['schemas']['DocumentMetadata'];
 export type DocumentProposal = components['schemas']['DocumentProposal'];
+export type DocumentProposalCounts = components['schemas']['DocumentProposalCounts'];
 export type DocumentProposalCreate = components['schemas']['DocumentProposalCreate'];
 export type DocumentProposalQueue = components['schemas']['DocumentProposalQueue'];
 export type DocumentProposalReject = components['schemas']['DocumentProposalReject'];
