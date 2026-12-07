@@ -1500,6 +1500,19 @@ export interface components {
             /** @default pull */
             sync_mode: components["schemas"]["SyncMode"];
         };
+        /**
+         * ResolvedAssetLink
+         * @description A Document Asset: `path` is relative to the root of the Repository.
+         */
+        ResolvedAssetLink: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "asset";
+            /** Path */
+            path: string;
+        };
         /** ResolvedDirectoryLink */
         ResolvedDirectoryLink: {
             /** Archived Only */
@@ -1531,7 +1544,7 @@ export interface components {
             /** Valid To */
             valid_to: string | null;
         };
-        ResolvedLink: components["schemas"]["ResolvedDocumentLink"] | components["schemas"]["ResolvedDirectoryLink"];
+        ResolvedLink: components["schemas"]["ResolvedDocumentLink"] | components["schemas"]["ResolvedDirectoryLink"] | components["schemas"]["ResolvedAssetLink"];
         /** SearchHit */
         SearchHit: {
             /** Key */
@@ -1891,6 +1904,7 @@ export type PushResult = components['schemas']['PushResult'];
 export type Repository = components['schemas']['Repository'];
 export type RepositoryChanges = components['schemas']['RepositoryChanges'];
 export type RepositoryConfig = components['schemas']['RepositoryConfig'];
+export type ResolvedAssetLink = components['schemas']['ResolvedAssetLink'];
 export type ResolvedDirectoryLink = components['schemas']['ResolvedDirectoryLink'];
 export type ResolvedDocumentLink = components['schemas']['ResolvedDocumentLink'];
 export type ResolvedLink = components['schemas']['ResolvedLink'];
