@@ -968,6 +968,7 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            created_by_actor: components["schemas"]["ActorSummary"];
             /**
              * Created By Actor Id
              * Format: uuid
@@ -1007,6 +1008,18 @@ export interface components {
              */
             updated_by_actor_id: string;
         };
+        /**
+         * DocumentProposalCounts
+         * @description How many Document Proposals sit in each status; one field per `DocumentProposalStatus`.
+         */
+        DocumentProposalCounts: {
+            /** Merged To Git */
+            merged_to_git: number;
+            /** Proposed */
+            proposed: number;
+            /** Rejected */
+            rejected: number;
+        };
         /** DocumentProposalCreate */
         DocumentProposalCreate: {
             /** Body */
@@ -1021,6 +1034,15 @@ export interface components {
             /** Title */
             title: string;
         };
+        /**
+         * DocumentProposalQueue
+         * @description The review queue: the selected proposals and, for the same Project and search, how many sit in each status.
+         */
+        DocumentProposalQueue: {
+            counts: components["schemas"]["DocumentProposalCounts"];
+            /** Items */
+            items: components["schemas"]["DocumentProposal"][];
+        };
         /** DocumentProposalReject */
         DocumentProposalReject: {
             /** Reason */
@@ -1030,7 +1052,7 @@ export interface components {
          * DocumentProposalStatus
          * @enum {string}
          */
-        DocumentProposalStatus: "proposed" | "accepted" | "rejected" | "merged_to_git";
+        DocumentProposalStatus: "proposed" | "rejected" | "merged_to_git";
         /**
          * DocumentStatus
          * @enum {string}
@@ -1874,7 +1896,9 @@ export type DocumentDetail = components['schemas']['DocumentDetail'];
 export type DocumentKind = components['schemas']['DocumentKind'];
 export type DocumentMetadata = components['schemas']['DocumentMetadata'];
 export type DocumentProposal = components['schemas']['DocumentProposal'];
+export type DocumentProposalCounts = components['schemas']['DocumentProposalCounts'];
 export type DocumentProposalCreate = components['schemas']['DocumentProposalCreate'];
+export type DocumentProposalQueue = components['schemas']['DocumentProposalQueue'];
 export type DocumentProposalReject = components['schemas']['DocumentProposalReject'];
 export type DocumentProposalStatus = components['schemas']['DocumentProposalStatus'];
 export type DocumentStatus = components['schemas']['DocumentStatus'];
@@ -3044,7 +3068,8 @@ export interface operations {
         parameters: {
             query?: {
                 project?: string | null;
-                status?: components["schemas"]["DocumentProposalStatus"] | null;
+                status?: components["schemas"]["DocumentProposalStatus"][];
+                q?: string | null;
             };
             header?: never;
             path?: never;
@@ -3058,7 +3083,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DocumentProposal"][];
+                    "application/json": components["schemas"]["DocumentProposalQueue"];
                 };
             };
             /** @description Request failed */
