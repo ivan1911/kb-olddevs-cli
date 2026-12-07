@@ -1030,7 +1030,7 @@ export interface components {
          * DocumentProposalStatus
          * @enum {string}
          */
-        DocumentProposalStatus: "proposed" | "accepted" | "rejected" | "merged_to_git";
+        DocumentProposalStatus: "proposed" | "rejected" | "merged_to_git";
         /**
          * DocumentStatus
          * @enum {string}
