@@ -968,6 +968,7 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            created_by_actor: components["schemas"]["ActorSummary"];
             /**
              * Created By Actor Id
              * Format: uuid
@@ -1020,6 +1021,18 @@ export interface components {
             target_repository?: string | null;
             /** Title */
             title: string;
+        };
+        /**
+         * DocumentProposalQueue
+         * @description The review queue: the selected proposals and, for the same Project and search, how many sit in each status.
+         */
+        DocumentProposalQueue: {
+            /** Counts */
+            counts: {
+                [key: string]: number;
+            };
+            /** Items */
+            items: components["schemas"]["DocumentProposal"][];
         };
         /** DocumentProposalReject */
         DocumentProposalReject: {
@@ -1875,6 +1888,7 @@ export type DocumentKind = components['schemas']['DocumentKind'];
 export type DocumentMetadata = components['schemas']['DocumentMetadata'];
 export type DocumentProposal = components['schemas']['DocumentProposal'];
 export type DocumentProposalCreate = components['schemas']['DocumentProposalCreate'];
+export type DocumentProposalQueue = components['schemas']['DocumentProposalQueue'];
 export type DocumentProposalReject = components['schemas']['DocumentProposalReject'];
 export type DocumentProposalStatus = components['schemas']['DocumentProposalStatus'];
 export type DocumentStatus = components['schemas']['DocumentStatus'];
@@ -3044,7 +3058,8 @@ export interface operations {
         parameters: {
             query?: {
                 project?: string | null;
-                status?: components["schemas"]["DocumentProposalStatus"] | null;
+                status?: components["schemas"]["DocumentProposalStatus"][];
+                q?: string | null;
             };
             header?: never;
             path?: never;
@@ -3058,7 +3073,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DocumentProposal"][];
+                    "application/json": components["schemas"]["DocumentProposalQueue"];
                 };
             };
             /** @description Request failed */
