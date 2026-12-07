@@ -1,6 +1,6 @@
 {
   "name": "kb-olddevs-cli",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Local client for a kb-olddevs Contour",
   "type": "module",
   "bin": { "kb-cli": "./bin/kb-cli.js" },
