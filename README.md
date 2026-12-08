@@ -24,6 +24,16 @@ kb-cli sync --wait
 
 `login` запросит токен со скрытым вводом. `init` сохранит привязку в общем Git-каталоге checkout, откуда её увидят связанные worktree. `sync` по умолчанию читает зафиксированное состояние локальной ветки, указанной в **Contour** для этого **Repository**.
 
+| Опция `sync` | Что делает |
+| --- | --- |
+| `--profile <name>` | Имя профиля **Contour**. |
+| `--api-url <url>` | Базовый URL API **Contour**. |
+| `--token <token>` | Токен **Actor**; в shell-скриптах лучше передавать его через `KB_TOKEN`. |
+| `--project <slug>` | Slug **Project**. |
+| `--repository <slug>` | Slug **Repository** в режиме `push`. |
+| `--ref <ref>` | Локальный Git ref для синхронизации. |
+| `--wait` | Дождаться результата индексации. |
+
 ## Запуск в CI
 
 Передайте `KB_API_URL` и `KB_TOKEN` через переменные CI и укажите локальный ref в полном checkout. Флаг `--wait` дожидается результата индексации.
