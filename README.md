@@ -34,6 +34,8 @@ kb-cli sync --wait
 | `--ref <ref>` | Локальный Git ref для синхронизации. |
 | `--wait` | Дождаться результата индексации. |
 
+`kb-cli whoami --json` печатает одной строкой JSON активный **Contour** (`profile`, `api_url`) и **Actor** (`id`, `actor_name`, `actor_type`, `scope`), а для checkout после `init` — ещё и привязку в поле `binding`. Так скрипт может проверить профиль перед `sync`, не разбирая текстовый вывод.
+
 ## Запуск в CI
 
 Передайте `KB_API_URL` и `KB_TOKEN` через переменные CI и укажите локальный ref в полном checkout. Флаг `--wait` дожидается результата индексации.
