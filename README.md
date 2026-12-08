@@ -44,3 +44,16 @@ pnpm check
 pnpm build
 node bin/kb-cli.js --help
 ```
+
+`pnpm check` запускает проверку типов `tsc --noEmit` и тесты `vitest run`. `pnpm build` собирает `dist/` по `tsconfig.build.json`; после сборки CLI можно запустить через `node bin/kb-cli.js`.
+
+### Контракт HTTP
+
+Типы HTTP API **Contour** в `src/api-schema.gen.ts` генерируются из `openapi.json` соседнего checkout backend `../kb-olddevs-app/`. Файл не правится вручную.
+
+```sh
+pnpm contract
+pnpm contract:check
+```
+
+`pnpm contract` перегенерирует `src/api-schema.gen.ts` из `../kb-olddevs-app/openapi.json`. `pnpm contract:check` ничего не пишет и завершается с ошибкой, если файл устарел относительно `openapi.json`. Контракт для всего workspace обновляет `make contract` в его корне.
